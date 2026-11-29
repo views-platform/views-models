@@ -283,12 +283,23 @@ def test_environment_sharing_is_recorded_not_discovered():
         "views-hydranet": 37,
         # 7 -> 6: fake_model (a views-stepshifter tenant) deleted in the same cleanup.
         "views-stepshifter": 6,
-        "views-seldon": 1,
         # 1 -> 2: un_crafd joined un_fao in this prefix (#333). Both install the same
         # views-postprocessing package, so sharing one environment is deliberate.
         "views-postprocessing": 2,
         "views-graphdb": 1,
-        "views-faoapi": 1,
+        #: `views-seldon: 1` and `views-faoapi: 1` REMOVED 2026-11-29 (#284) with
+        #: `apis/seldon_api/` and `apis/un_fao/`. Each prefix had exactly one tenant — the
+        #: launcher's own `run.sh` — so both entries went to zero rather than losing a
+        #: co-tenant, and no surviving source's dependency set changed. `views-faoapi`'s
+        #: service is started by systemd from that repo (its ADR-034); `views-seldon` named
+        #: a package that has never existed on PyPI or GitHub.
+        #:
+        #: ⚠️ This test is why the census belongs here and not in a grep. The #284 audit
+        #: searched for the string `apis/` across tools, tests and CI and concluded nothing
+        #: enumerated the launchers. This test did — keyed on the **environment name** that
+        #: `run.sh` declares, not on the folder path, so the path search could not see it.
+        #: It is the characterization test doing exactly its job: a deletion that looked
+        #: inert from one angle moved a recorded number. Do not replace it with a search.
     }
     assert counts == expected, (
         "the environment -> tenant mapping changed.\n"

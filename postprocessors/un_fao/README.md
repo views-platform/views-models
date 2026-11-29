@@ -21,7 +21,7 @@ them is the #1 way to get lost here:
 | **Producer** (config + entrypoint) | `postprocessors/un_fao/` (here) | configs + a thin `main.py` that calls the vpp manager. **Zero secret code.** |
 | **Manager** (the logic) | `views-postprocessing/.../unfao/managers/unfao.py` | reads the Appwrite env vars, downloads the forecast, reads the datafactory actuals, enriches both (`GaulLookupEnricher`), uploads both |
 | **Package** (the API) | `views-faoapi` (repo) | the FastAPI service that *serves* the delivered data; holds the Appwrite **secrets** (`.env`) |
-| **Launcher** (deploy) | `apis/un_fao/` (this repo) | installs + runs `views-faoapi` (see `apis/README.md`) |
+| **Launcher** (deploy) | `views-faoapi/deployment/` (that repo, systemd) | starts the service on the Hetzner server from a tag-gated unit file (views-faoapi ADR-034). **It is not in this repository.** `apis/un_fao/` used to be a second, manual way to start it; retired 2026-11-29 (#284) having never been run. |
 | **Substrate** | `views-pipeline-core` | the shared Appwrite/datastore client (`modules/datastore`, `configs/prediction_store.py`) |
 
 ## What it produces
