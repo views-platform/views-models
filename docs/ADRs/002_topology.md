@@ -41,7 +41,7 @@ This means partition logic is duplicated across ~66 models. This duplication is 
 | `models/*/configs/config_*.py` (others) | Nothing (pure dict-returning functions) |
 | `ensembles/*/main.py` | `views_pipeline_core`; **reconciling** ensembles may also import the `reconciliation/` composition layer (ADR-014) |
 | `postprocessors/*/main.py` | `views_pipeline_core`, one external postprocessor manager (`views_postprocessing`), `pathlib`. Delegates fetch/transform/deliver to that manager (ADR-001 Postprocessors). |
-| `apis/*/main.py` | `views_pipeline_core` + the external `views-*` API package it launches (`views-faoapi`, `views-seldon`), installed by its `run.sh`. The service code lives in that package (ADR-001 APIs). |
+| ~~`apis/*/main.py`~~ | **RETIRED 2026-11-29 (#284)** — depended on `views_pipeline_core` + the external `views-*` API package its `run.sh` installed. Removing it removed this repository's only import of `views_faoapi`, so **views-models now has no dependency, direct or transitive, on any serving API package.** See ADR-001 APIs for why. |
 | `reconciliation/` (composition layer) | `views_pipeline_core` (the `Reconciler` port — `domain.reconciliation_port`, split out by pipeline-core #237); `views_frames_reconcile` (the concrete reconciler — in `reconciler_factory.py` only; moved from `views_postprocessing` by Epic 11 / #191); `viewser`/`views-datafactory` (geography — in provider files only). See ADR-014. |
 | Tooling scripts (root) | `views_pipeline_core`, `importlib`, standard library |
 | `tests/` | `conftest.py` helpers, `importlib`, standard library |

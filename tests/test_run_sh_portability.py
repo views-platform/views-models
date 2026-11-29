@@ -135,9 +135,12 @@ def test_the_sourced_libraries_stay_non_executable(relative, adr):
 #: Launchers that are NOT scaffold output. Each is hand-written and owns its own body,
 #: so neither the clone header nor the template's macOS block applies. Shrink-only: a
 #: new entry here means someone hand-wrote a launcher, which is a decision, not a sweep.
+#: The two `apis/*/run.sh` entries were removed 2026-11-29 (#284) with the launchers
+#: themselves. This set is consulted two ways and neither asserts a member exists — a
+#: `not in` skip at the walk, and `actual - HAND_WRITTEN_LAUNCHERS` below — so the stale
+#: entries would have been inert rather than red. They are gone because an exclusion for a
+#: file that cannot exist is a claim about this repository that is no longer true.
 HAND_WRITTEN_LAUNCHERS = frozenset({
-    "apis/seldon_api/run.sh",
-    "apis/un_fao/run.sh",
     "postprocessors/un_crafd/run.sh",   # ADR-022 wrapper
     "postprocessors/un_fao/run.sh",     # ADR-022 wrapper
 })
