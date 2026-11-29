@@ -142,9 +142,17 @@ DEFERRED_PACKAGES: dict[str, str] = {
 # which is the guard the deleted entry's reason paragraph used to carry in prose.
 
 # pip accepts a bare VCS URL as a requirements.txt line; PEP 508 does not, because
-# such a line names no package. `apis/un_fao/requirements.txt` uses that form. It is
-# valid pip input, so it is carved out rather than "fixed" — but it is invisible to
-# every rule below, which is the actual argument for the `name @ url` form instead.
+# such a line names no package. It is valid pip input, so it is carved out rather than
+# "fixed" — but it is invisible to every rule below, which is the actual argument for
+# the `name @ url` form instead.
+#
+# ⚠️ As of 2026-11-29 (#284) NO tracked requirements.txt uses the bare-URL form: the one
+# that did, `apis/un_fao/requirements.txt`, was retired with its launcher. The carve-out
+# stays because the `-e `/`-r `/`--` prefixes below are generic pip mechanisms unrelated
+# to that file, and because the next bare URL someone writes should be tolerated and
+# skipped rather than crash the parse. It is now a tolerance with no current subject,
+# which is a thing worth saying out loud: do not read a passing suite as evidence that
+# this branch still works.
 _BARE_URL_PREFIXES = ("git+", "http://", "https://", "-e ", "-r ", "--")
 
 
