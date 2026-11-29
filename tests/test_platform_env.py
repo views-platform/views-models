@@ -321,3 +321,201 @@ def test_load_validates_and_uses_the_documented_order(repo):
     assert "STATUS=0" not in result.stdout, (
         "platform_env_load returned success with the secret missing — it must validate"
     )
+
+
+# ── #755: the audience secrets, carried beside the required one ───────────────────────
+# `views-postprocessing` 1.5.0 reads `APPWRITE_CRAFD_PUBLISHER_API_KEY` to write into
+# CRAF'd's own Appwrite project. This file carried exactly one secret name, so that key
+# had nowhere to live. These tests pin the three properties that make the addition safe:
+# a present key reaches the child, an absent one is NOT fatal, and no value is rendered.
+
+
+def _secret(repo, extra=None):
+    """env with the required secret satisfied, so the optional one is what is under test."""
+    env = {"APPWRITE_DATASTORE_API_KEY": "required-secret"}
+    env.update(extra or {})
+    return env
+
+
+def test_an_exported_audience_secret_reaches_the_child(repo):
+    """Exported already: carried through, and SAID so.
+
+    The report matters as much as the carry. An operator running a CRAF'd delivery has no
+    other way to see, before the delivery refuses minutes later, whether the publisher key
+    came along.
+    """
+    r = call(
+        repo,
+        'platform_env_load >/dev/null || exit 9\n'
+        'env | grep -q "^APPWRITE_CRAFD_PUBLISHER_API_KEY=" && echo REACHES || echo ABSENT',
+        env_extra=_secret(repo, {"APPWRITE_CRAFD_PUBLISHER_API_KEY": "publisher-value"}),
+    )
+    assert r.returncode == 0, r.stderr
+    assert "REACHES" in r.stdout, r.stdout
+    assert "audience secrets carried: APPWRITE_CRAFD_PUBLISHER_API_KEY" in r.stderr, r.stderr
+
+
+def test_an_audience_secret_set_but_not_exported_is_promoted(repo):
+    """The C-112 trap, for the optional name too.
+
+    A set-but-unexported value reaches no child. The required secret already promotes;
+    an optional one that merely passed the `[ -n ... ]` test and moved on would be the
+    same report-success-deliver-nothing shape, wearing a different name.
+    """
+    r = call(
+        repo,
+        'APPWRITE_CRAFD_PUBLISHER_API_KEY=publisher-value\n'   # set, NOT exported
+        'platform_env_load >/dev/null || exit 9\n'
+        'env | grep -q "^APPWRITE_CRAFD_PUBLISHER_API_KEY=" && echo REACHES || echo ABSENT',
+        env_extra=_secret(repo),
+    )
+    assert r.returncode == 0, r.stderr
+    assert "REACHES" in r.stdout, r.stdout
+
+
+def test_an_absent_audience_secret_is_not_fatal(repo):
+    """Absence is reported, not refused — and that is deliberate.
+
+    Refusing here would break every FAO run to protect a CRAF'd one. views-postprocessing
+    refuses at the point of use instead (`assert_audience_is_not_the_shelf`), which is
+    where the caller that actually needs the key can be named.
+    """
+    r = call(repo, "platform_env_load >/dev/null", env_extra=_secret(repo))
+    assert r.returncode == 0, r.stderr
+    assert "audience secrets absent: APPWRITE_CRAFD_PUBLISHER_API_KEY" in r.stderr, r.stderr
+
+
+def test_an_audience_secret_value_is_never_rendered(repo):
+    """Same rule as the required secret: names may be printed, values never.
+
+    A loader that proves it found a credential by showing it has published it.
+    """
+    r = call(
+        repo,
+        "platform_env_load >/dev/null",
+        env_extra=_secret(repo, {"APPWRITE_CRAFD_PUBLISHER_API_KEY": "s3cret-publisher-value"}),
+    )
+    assert "s3cret-publisher-value" not in r.stdout
+    assert "s3cret-publisher-value" not in r.stderr
+
+
+def test_the_required_secret_is_still_fatal_when_absent(repo):
+    """The optional list must not have softened the required one.
+
+    This is the mutation that would make the whole change dangerous: if adding optional
+    names turned the required secret into just another optional one, every caller would
+    get a silently incomplete environment.
+    """
+    r = call(repo, "platform_env_load >/dev/null")
+    assert r.returncode != 0, "an absent APPWRITE_DATASTORE_API_KEY must still be fatal"
+    assert "APPWRITE_DATASTORE_API_KEY" in r.stderr, r.stderr
+
+
+# ── #755, round two: the `.env` branch, which the first five tests never reached ───────
+# A code review reproduced two defects in that branch and the five tests above missed both,
+# because every one of them supplied the optional secret through the process environment or
+# omitted it. The branch that reads `.env` is where the bugs were. These four cover it.
+
+
+def test_an_audience_secret_in_dotenv_reaches_the_child(repo):
+    """The happy path of the `.env` branch — untested in the first round."""
+    (repo / ".env").write_text(
+        "APPWRITE_DATASTORE_API_KEY=required-secret\n"
+        "APPWRITE_CRAFD_PUBLISHER_API_KEY=publisher-from-dotenv\n",
+        encoding="utf-8",
+    )
+    r = call(
+        repo,
+        'platform_env_load >/dev/null || exit 9\n'
+        'env | grep -q "^APPWRITE_CRAFD_PUBLISHER_API_KEY=publisher-from-dotenv$" '
+        '&& echo REACHES || echo ABSENT',
+    )
+    assert r.returncode == 0, r.stderr
+    assert "REACHES" in r.stdout, r.stdout
+
+
+def test_reading_an_audience_secret_does_not_overwrite_the_required_one(repo):
+    """🔴 The regression test for the defect this round exists to fix.
+
+    The first version sourced `.env` when it saw the optional name declared there. Sourcing
+    sets EVERY name in the file, so this function became a second writer of the required
+    secret: an operator who had exported a freshly rotated key got it silently replaced by
+    whatever stale value `.env` still held — exit 0, no warning, and `platform_env_validate`
+    blind to it because it checks that the name is exported, not which value it carries.
+
+    That is the data race this file's header says it exists to end, and ADR-018's one-writer
+    rule, reintroduced by the function meant to extend it.
+    """
+    (repo / ".env").write_text(
+        "APPWRITE_DATASTORE_API_KEY=dotenv-STALE-key\n"
+        "APPWRITE_CRAFD_PUBLISHER_API_KEY=publisher-value\n",
+        encoding="utf-8",
+    )
+    r = call(
+        repo,
+        'platform_env_load >/dev/null || exit 9\n'
+        'echo "REQUIRED=$APPWRITE_DATASTORE_API_KEY"',
+        env_extra={"APPWRITE_DATASTORE_API_KEY": "shell-CURRENT-rotated-key"},
+    )
+    assert r.returncode == 0, r.stderr
+    assert "REQUIRED=shell-CURRENT-rotated-key" in r.stdout, (
+        "the operator's exported secret must survive reading an audience secret from .env; "
+        f"got: {r.stdout!r}"
+    )
+    assert "dotenv-STALE-key" not in r.stdout
+
+
+def test_an_unparseable_dotenv_does_not_silently_report_the_secret_absent(repo):
+    """The second reproduced defect: a broken `.env` reported as "key not declared".
+
+    The old branch sourced with `|| true`, so an unterminated quote became the message
+    "audience secrets absent" — telling the operator the key is not declared when the file
+    declaring it is broken. Reading one name with grep cannot be defeated by a syntax error
+    elsewhere in the file, so the value is found and the misreport is impossible.
+
+    ⚠️ The required secret is supplied through the environment here, and that is the whole
+    point of the setup rather than convenience. When it is NOT already exported,
+    `platform_env_export_secret` sources `.env` itself and refuses loudly and first —
+    "could not be sourced (exit 2). Usually an unterminated quote" — so a broken file never
+    reaches this function. The reviewer's scenario needs that early return taken, which is
+    what exporting it does. So this test pins the one path where a malformed `.env` can
+    still reach the optional step at all.
+    """
+    (repo / ".env").write_text(
+        'APPWRITE_DATASTORE_API_KEY=dotenv-value-never-read\n'
+        'SOMETHING_ELSE="unterminated\n'
+        "APPWRITE_CRAFD_PUBLISHER_API_KEY=publisher-value\n",
+        encoding="utf-8",
+    )
+    r = call(
+        repo,
+        "platform_env_load >/dev/null",
+        env_extra={"APPWRITE_DATASTORE_API_KEY": "already-exported"},
+    )
+    assert r.returncode == 0, r.stderr
+    assert "absent" not in r.stderr, (
+        "a declared key must not be reported absent because another line is malformed; "
+        f"stderr: {r.stderr!r}"
+    )
+    assert "carried: APPWRITE_CRAFD_PUBLISHER_API_KEY" in r.stderr, r.stderr
+
+
+def test_an_exported_but_empty_audience_secret_is_not_reported_carried(repo):
+    """A cleared or mistyped profile line must not produce a positive claim.
+
+    `export NAME=` makes the name exported, so an is-exported test calls it carried. The
+    report exists so an operator can see at a glance whether the key came along; reporting
+    an empty value as carried defeats exactly that.
+    """
+    (repo / ".env").write_text(
+        "APPWRITE_DATASTORE_API_KEY=required-secret\n", encoding="utf-8"
+    )
+    r = call(
+        repo,
+        "platform_env_load >/dev/null",
+        env_extra={"APPWRITE_CRAFD_PUBLISHER_API_KEY": ""},
+    )
+    assert r.returncode == 0, r.stderr
+    assert "absent: APPWRITE_CRAFD_PUBLISHER_API_KEY" in r.stderr, (
+        f"an empty value must read as absent, not carried; stderr: {r.stderr!r}"
+    )

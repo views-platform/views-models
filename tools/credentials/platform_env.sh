@@ -16,6 +16,7 @@
 #     platform_env_assert_no_env_conflicts
 #     platform_env_export_coordinates
 #     platform_env_export_secret
+#     platform_env_export_optional_secrets   # audience secrets (#755); non-fatal when absent
 #     platform_env_validate
 #
 # The header, `platform_env_load` and the two callers previously disagreed about this
@@ -64,8 +65,25 @@ platform_env_dotenv_path() {
   echo "$root/.env"
 }
 
-# The one value a `.env` may still legitimately carry.
+# The one value a `.env` may still legitimately carry, and the one every caller needs.
 PLATFORM_ENV_SECRET_NAME="APPWRITE_DATASTORE_API_KEY"
+
+# Secrets that only SOME callers need, exported when present and passed over when absent
+# (views-models#755). One name per audience whose project is not the shelf.
+#
+# ⛔ OPTIONAL, AND THAT IS NOT A SOFTENING OF ADR-025. "A check that cannot see its
+# subject must refuse" applies to a check; this is a carrier. The datastore key above is
+# required because every caller writes through it, and a missing one is always an error.
+# A publisher key is required only by the one delivery that writes to that audience's own
+# project — so refusing here would break every FAO run to protect a CRAF'd one, and the
+# refusal would be in the wrong place. views-postprocessing already refuses at the point
+# of use: `crafd/managers/crafd.py` calls `assert_audience_is_not_the_shelf(...)` with
+# both project ids AND both credentials, keyword-only, so an absent publisher key fails
+# loud at the delivery that needs it rather than quietly here.
+#
+# ADR-018 is untouched: this file is still the ONE writer of this environment. The ADR
+# constrains who writes, not how many names they carry.
+PLATFORM_ENV_OPTIONAL_SECRET_NAMES="APPWRITE_CRAFD_PUBLISHER_API_KEY"
 
 # ── 1. the registry must resolve ──────────────────────────────────────────────────────
 
@@ -263,6 +281,71 @@ platform_env_export_secret() {
   export "${PLATFORM_ENV_SECRET_NAME?}"
 }
 
+# The audience secrets (views-models#755). Same two sources as the required one — already
+# in the environment, or declared in `.env` — and the same promotion of a set-but-not-
+# exported value, because an unexported secret reaches no child and that trap does not
+# care which name it wears.
+#
+# Absence is not an error here and absence is not silence: it reports which names it
+# carried, so an operator running a CRAF'd delivery can see at a glance that the publisher
+# key did or did not come along. Reporting the NAMES is safe; the values are never read
+# into a message.
+# Read ONE name's value out of `.env` without sourcing the file, and without printing it
+# anywhere. Extracted because two callers now need the same extraction, and the quoting
+# rules below are exactly the kind of subtlety that must not drift between copies: last
+# declaration wins (`tail -1`, matching what sourcing would do), `export ` prefix
+# tolerated, surrounding quotes stripped so `NAME=""` reads as empty rather than as a
+# two-character value.
+#
+# ⛔ Sourcing is what this exists to avoid. See platform_env_export_optional_secrets.
+platform_env_dotenv_value() {
+  local name="$1" dotenv
+  dotenv="$(platform_env_dotenv_path)"
+  [ -f "$dotenv" ] || return 1
+  grep -E "^[[:space:]]*(export[[:space:]]+)?${name}=" "$dotenv" \
+    | tail -1 | cut -d= -f2- | sed -e 's/^[[:space:]]*//' -e 's/^"\(.*\)"$/\1/' -e "s/^'\(.*\)'\$/\1/"
+}
+
+platform_env_export_optional_secrets() {
+  local name value carried="" absent=""
+  for name in $PLATFORM_ENV_OPTIONAL_SECRET_NAMES; do
+    # Already in the shell with a real value: export it, in case it was set but not
+    # exported — the C-112 trap, which does not care which name it wears. An exported but
+    # EMPTY value deliberately falls through to `.env` instead of being reported carried:
+    # a cleared or mistyped profile line must not produce a positive claim.
+    if [ -n "${!name:-}" ]; then
+      export "${name?}"
+      carried="$carried $name"
+      continue
+    fi
+    # Not usable from the shell. Read it out of `.env` — WITHOUT sourcing that file.
+    #
+    # 🔴 This is a fix, not a style choice. The first version of this function sourced
+    # `.env` when it saw the name declared there, and that made this function a SECOND
+    # WRITER of the required secret: sourcing sets every name in the file, so an operator
+    # who had exported a freshly rotated APPWRITE_DATASTORE_API_KEY got it silently
+    # replaced by whatever stale value `.env` still held — exit 0, no warning, and
+    # `platform_env_validate` cannot see it because it checks that the NAME is exported,
+    # not which value it carries. That is precisely the data race this file's header says
+    # it exists to end, and ADR-018's one-writer rule, reintroduced by the function meant
+    # to extend it. Reproduced before fixing: the child received `dotenv-STALE-key` while
+    # the operator's shell held `shell-CURRENT-rotated-key`.
+    #
+    # Reading one name cannot have that effect, and it also removes the need to tolerate
+    # an unparseable `.env` with a swallowed error, which the header forbids 60 lines up.
+    value="$(platform_env_dotenv_value "$name")" || value=""
+    if [ -n "$value" ]; then
+      export "${name?}=${value}"
+      carried="$carried $name"
+      continue
+    fi
+    absent="$absent $name"
+  done
+  [ -n "$carried" ] && echo "  audience secrets carried:$carried" >&2
+  [ -n "$absent" ]  && echo "  audience secrets absent:$absent (only the delivery that needs one will refuse)" >&2
+  return 0
+}
+
 # ── 4. validate ───────────────────────────────────────────────────────────────────────
 # Names what is missing rather than reporting a count. The value is never rendered — a
 # check that prints a credential to prove it found one has published it.
@@ -307,5 +390,6 @@ platform_env_load() {
   platform_env_assert_no_env_conflicts || return 1
   platform_env_export_coordinates      || return 1
   platform_env_export_secret           || return 1
+  platform_env_export_optional_secrets || return 1
   platform_env_validate                || return 1
 }

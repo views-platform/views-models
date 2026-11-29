@@ -56,9 +56,60 @@ here rather than corrected silently because a decision file that says an event n
 happened is how nobody retracts what was already shipped. **What to do about the shards
 already on CRAF'd's shelf is the maintainer's call, not this file's.**
 
-**Declared `paused`, and it must stay paused until ONE thing lands plus one run.**
-Both code blockers are now closed; what remains is a partner's gate and the fact that
-no reconciled wire has been produced yet.
+**Declared `paused`, and what remains is ONE thing — and it is not any of the three
+bullets below.** All three of those are now closed. ⚠️ **The sentence that stood here
+until 2026-11-25 said "no reconciled wire has been produced yet". That was false when
+it was written and is recorded rather than deleted, for the same reason as the
+retraction above: a decision file that says an event never happened is how nobody
+retracts what was already shipped.**
+
+Two reconciled wires exist, both verified on disk 2026-11-25:
+
+  - **2026-11-02** — `data/generated/wire_contract/chrome_box_forecasting_20261102_112346/`,
+    **111 files** (108 shards x 3 targets, run manifest, sidecar, historical dataset),
+    held under `HOLD_DO_NOT_DELETE.md`, with a byte-verified copy at
+    `reports/2026-11-02_chrome_box_delivery_record/`. Its residual reads
+    `✅ FULLY RECONCILED`, unplaced mass **0 of 215,683,582** on `lr_os_best` and 0 on
+    the other two, `scaling_failures 0`.
+  - **2026-11-12** — the pool `views_platform/pod_deliverables/2026-11-12_chrome_box/`,
+    the run `views-crafdapi`'s launch ready list names for delivery
+    (`chrome_box_forecasting_20261112_210150`, 1,024 draws). Same verdict, 0.000%
+    unplaced on all three targets.
+
+**⚠️ What stood here on 2026-11-25 was true then and is false now, and the way it went
+stale is worth more than the claim was.** It read: *"`APPWRITE_CRAFD_PROJECT_ID` appears
+nowhere in views-models or views-postprocessing … arming this file today would publish
+into the old shared project."* Measured again 2026-11-27: `audience_project_id` occurred
+**0 times** in `views_postprocessing/crafd/managers/crafd.py` two days ago and **3 times**
+today. **views-postprocessing#327 landed** — commits `4840721` *"deliver into CRAF'd's own
+Appwrite project, with no fallback to the shelf"* and `95dd68b`, tagged **1.5.0** on
+2026-11-27. A statement about another repository's source is true for as long as that
+repository holds still.
+
+That code now refuses rather than assumes: `crafd.py:113` calls
+`assert_audience_is_not_the_shelf(...)` with the audience and shelf project ids **and**
+both credentials, keyword-only, because "four same-typed strings transpose, and a
+symmetric check passes when they do".
+
+**The credential was the gate after the project, and it is now closed too.** That code
+reads `APPWRITE_CRAFD_PUBLISHER_API_KEY` from the environment. Until 2026-11-29
+`tools/credentials/platform_env.sh` carried exactly one secret name
+(`APPWRITE_DATASTORE_API_KEY`), so the publisher key had nowhere to live on this side —
+**views-models#755, closed 2026-11-29.** `platform_env.sh` now carries it through
+`PLATFORM_ENV_OPTIONAL_SECRET_NAMES`: present it reaches the child, absent it is reported
+and the run continues, because only a CRAF'd delivery needs it and views-postprocessing
+refuses at the point of use. The name is minted in coordinate registry edition v1.9.1, so
+the spelling is fixed rather than proposed.
+
+⚠️ **That gate is recorded as closed rather than deleted**, which is this file's own
+standard — the same treatment `views-postprocessing#327` got. A reason that stops being
+true is marked closed where a reader will meet it, because deleting it leaves the next
+reader unable to tell whether the gate was cleared or merely forgotten.
+
+Before re-arming, two more things in this repo: `VIEWS_POSTPROCESSING_PIN` must move
+`1.4.0` → `1.5.0` in **both** `postprocessors/un_fao/run.sh` and `un_crafd/run.sh`
+together (one shared conda prefix — views-models#757), and that bump also upgrades the
+FAO path, which needs neither floor.
 
   - ~~views-pipeline-core#562~~ — **fixed and PUBLISHED in 3.3.5, 2026-10-29T20:41:59Z.**
     `load_cm_frame` looked for a `.parquet` file where a PredictionFrame ensemble writes
@@ -143,14 +194,27 @@ DELIVERY = Delivery(               # DECIDES  — change a line, something diffe
     frequency = monthly,
     tier      = prod,
     # DISARMED 2026-10-28. Was `live(since=2026-08-14)` pointing at `rusty_bucket`,
-    # which is FAO's — see the docstring. Re-arm only when all three conditions in the
-    # docstring are met, and then with a `since` date of that day, not this one.
+    # which is FAO's — see the docstring.
+    #
+    # ⚠️ This comment used to say "re-arm only when all three conditions in the
+    # docstring are met". That was stale and it disagreed with the docstring's own
+    # prose: all three bullets are struck through as met, so a reader following the
+    # count and a reader following the prose reached different conclusions. The three
+    # bullets are NOT the gate. **The gate is that the delivery can reach CRAF'd's own
+    # Appwrite project at all** — views-postprocessing#327. Re-arm after that lands,
+    # with a `since` of the day it happens, not this one.
     intent    = paused(
         reason=(
-            "no reconciled wire has been produced yet, and views-crafdapi#180 "
-            "is their own open serving gate at 1,024 draws. Both code blockers are "
-            "closed: views-pipeline-core#562 shipped in 3.3.5 (published "
-            "2026-10-29) and views-models#647 is fixed."
+            "VIEWS_POSTPROCESSING_PIN must move 1.4.0 -> 1.5.0 in BOTH postprocessor "
+            "launchers together (views-models#757), and the CRAF'd forecast itself has "
+            "not been produced yet — the 2026-11-12 chrome_box run was voided and the "
+            "models are being re-run. TWO EARLIER REASONS ARE NOW CLOSED and are named "
+            "here rather than deleted, because a reader who saw them needs to know they "
+            "went: views-postprocessing#327 landed 2026-11-27, and views-models#755 "
+            "closed 2026-11-29 — platform_env.sh now carries "
+            "APPWRITE_CRAFD_PUBLISHER_API_KEY beside the datastore key, so the publisher "
+            "credential HAS a home on this side. Also done: views-pipeline-core#562 and "
+            "views-models#647 closed, views-crafdapi#180 closed 2026-11-25."
         ),
         since=date(2026, 10, 28),
     ),
