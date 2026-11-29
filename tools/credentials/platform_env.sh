@@ -16,6 +16,7 @@
 #     platform_env_assert_no_env_conflicts
 #     platform_env_export_coordinates
 #     platform_env_export_secret
+#     platform_env_export_optional_secrets   # audience secrets (#755); non-fatal when absent
 #     platform_env_validate
 #
 # The header, `platform_env_load` and the two callers previously disagreed about this
@@ -289,31 +290,54 @@ platform_env_export_secret() {
 # carried, so an operator running a CRAF'd delivery can see at a glance that the publisher
 # key did or did not come along. Reporting the NAMES is safe; the values are never read
 # into a message.
-platform_env_export_optional_secrets() {
-  local name carried="" absent="" dotenv
+# Read ONE name's value out of `.env` without sourcing the file, and without printing it
+# anywhere. Extracted because two callers now need the same extraction, and the quoting
+# rules below are exactly the kind of subtlety that must not drift between copies: last
+# declaration wins (`tail -1`, matching what sourcing would do), `export ` prefix
+# tolerated, surrounding quotes stripped so `NAME=""` reads as empty rather than as a
+# two-character value.
+#
+# ⛔ Sourcing is what this exists to avoid. See platform_env_export_optional_secrets.
+platform_env_dotenv_value() {
+  local name="$1" dotenv
   dotenv="$(platform_env_dotenv_path)"
+  [ -f "$dotenv" ] || return 1
+  grep -E "^[[:space:]]*(export[[:space:]]+)?${name}=" "$dotenv" \
+    | tail -1 | cut -d= -f2- | sed -e 's/^[[:space:]]*//' -e 's/^"\(.*\)"$/\1/' -e "s/^'\(.*\)'\$/\1/"
+}
+
+platform_env_export_optional_secrets() {
+  local name value carried="" absent=""
   for name in $PLATFORM_ENV_OPTIONAL_SECRET_NAMES; do
-    if platform_env_is_exported "$name"; then
-      carried="$carried $name"
-      continue
-    fi
-    # Set but not exported — the same trap platform_env_export_secret promotes.
+    # Already in the shell with a real value: export it, in case it was set but not
+    # exported — the C-112 trap, which does not care which name it wears. An exported but
+    # EMPTY value deliberately falls through to `.env` instead of being reported carried:
+    # a cleared or mistyped profile line must not produce a positive claim.
     if [ -n "${!name:-}" ]; then
       export "${name?}"
       carried="$carried $name"
       continue
     fi
-    # Not in the shell. Take it from `.env` if that file declares it. `.env` has already
-    # been sourced by platform_env_export_secret when it was needed, so this is a second
-    # look at a file that may legitimately not mention this name at all.
-    if [ -f "$dotenv" ] && grep -qE "^[[:space:]]*(export[[:space:]]+)?${name}=" "$dotenv"; then
-      # shellcheck disable=SC1090
-      . "$dotenv" >/dev/null 2>&1 || true
-      if [ -n "${!name:-}" ]; then
-        export "${name?}"
-        carried="$carried $name"
-        continue
-      fi
+    # Not usable from the shell. Read it out of `.env` — WITHOUT sourcing that file.
+    #
+    # 🔴 This is a fix, not a style choice. The first version of this function sourced
+    # `.env` when it saw the name declared there, and that made this function a SECOND
+    # WRITER of the required secret: sourcing sets every name in the file, so an operator
+    # who had exported a freshly rotated APPWRITE_DATASTORE_API_KEY got it silently
+    # replaced by whatever stale value `.env` still held — exit 0, no warning, and
+    # `platform_env_validate` cannot see it because it checks that the NAME is exported,
+    # not which value it carries. That is precisely the data race this file's header says
+    # it exists to end, and ADR-018's one-writer rule, reintroduced by the function meant
+    # to extend it. Reproduced before fixing: the child received `dotenv-STALE-key` while
+    # the operator's shell held `shell-CURRENT-rotated-key`.
+    #
+    # Reading one name cannot have that effect, and it also removes the need to tolerate
+    # an unparseable `.env` with a swallowed error, which the header forbids 60 lines up.
+    value="$(platform_env_dotenv_value "$name")" || value=""
+    if [ -n "$value" ]; then
+      export "${name?}=${value}"
+      carried="$carried $name"
+      continue
     fi
     absent="$absent $name"
   done

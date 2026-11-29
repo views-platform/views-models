@@ -91,12 +91,20 @@ That code now refuses rather than assumes: `crafd.py:113` calls
 both credentials, keyword-only, because "four same-typed strings transpose, and a
 symmetric check passes when they do".
 
-**So the remaining gate is not the project any more — it is the credential.** That code
-reads `APPWRITE_CRAFD_PUBLISHER_API_KEY` from the environment, and
-`tools/credentials/platform_env.sh:68` carries exactly one secret name
-(`APPWRITE_DATASTORE_API_KEY`). The publisher key has nowhere to live on this side.
-**views-models#755.** The name itself is now minted in coordinate registry edition v1.9.1,
-so the spelling is fixed rather than proposed.
+**The credential was the gate after the project, and it is now closed too.** That code
+reads `APPWRITE_CRAFD_PUBLISHER_API_KEY` from the environment. Until 2026-11-29
+`tools/credentials/platform_env.sh` carried exactly one secret name
+(`APPWRITE_DATASTORE_API_KEY`), so the publisher key had nowhere to live on this side —
+**views-models#755, closed 2026-11-29.** `platform_env.sh` now carries it through
+`PLATFORM_ENV_OPTIONAL_SECRET_NAMES`: present it reaches the child, absent it is reported
+and the run continues, because only a CRAF'd delivery needs it and views-postprocessing
+refuses at the point of use. The name is minted in coordinate registry edition v1.9.1, so
+the spelling is fixed rather than proposed.
+
+⚠️ **That gate is recorded as closed rather than deleted**, which is this file's own
+standard — the same treatment `views-postprocessing#327` got. A reason that stops being
+true is marked closed where a reader will meet it, because deleting it leaves the next
+reader unable to tell whether the gate was cleared or merely forgotten.
 
 Before re-arming, two more things in this repo: `VIEWS_POSTPROCESSING_PIN` must move
 `1.4.0` → `1.5.0` in **both** `postprocessors/un_fao/run.sh` and `un_crafd/run.sh`
@@ -197,14 +205,15 @@ DELIVERY = Delivery(               # DECIDES  — change a line, something diffe
     # with a `since` of the day it happens, not this one.
     intent    = paused(
         reason=(
-            "the publisher credential has nowhere to live on this side: "
-            "views-postprocessing 1.5.0 reads APPWRITE_CRAFD_PUBLISHER_API_KEY, and "
-            "tools/credentials/platform_env.sh carries exactly one secret name "
-            "(views-models#755). Also outstanding here: VIEWS_POSTPROCESSING_PIN must "
-            "move 1.4.0 -> 1.5.0 in BOTH postprocessor launchers together "
-            "(views-models#757). views-postprocessing#327 LANDED 2026-11-27 and is no "
-            "longer the gate; the earlier reason naming it is kept in the docstring "
-            "rather than deleted. Everything else is done: views-pipeline-core#562 and "
+            "VIEWS_POSTPROCESSING_PIN must move 1.4.0 -> 1.5.0 in BOTH postprocessor "
+            "launchers together (views-models#757), and the CRAF'd forecast itself has "
+            "not been produced yet — the 2026-11-12 chrome_box run was voided and the "
+            "models are being re-run. TWO EARLIER REASONS ARE NOW CLOSED and are named "
+            "here rather than deleted, because a reader who saw them needs to know they "
+            "went: views-postprocessing#327 landed 2026-11-27, and views-models#755 "
+            "closed 2026-11-29 — platform_env.sh now carries "
+            "APPWRITE_CRAFD_PUBLISHER_API_KEY beside the datastore key, so the publisher "
+            "credential HAS a home on this side. Also done: views-pipeline-core#562 and "
             "views-models#647 closed, views-crafdapi#180 closed 2026-11-25."
         ),
         since=date(2026, 10, 28),
