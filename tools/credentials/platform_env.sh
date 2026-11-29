@@ -77,9 +77,23 @@ PLATFORM_ENV_SECRET_NAME="APPWRITE_DATASTORE_API_KEY"
 # A publisher key is required only by the one delivery that writes to that audience's own
 # project — so refusing here would break every FAO run to protect a CRAF'd one, and the
 # refusal would be in the wrong place. views-postprocessing already refuses at the point
-# of use: `crafd/managers/crafd.py` calls `assert_audience_is_not_the_shelf(...)` with
-# both project ids AND both credentials, keyword-only, so an absent publisher key fails
-# loud at the delivery that needs it rather than quietly here.
+# of use, so an absent publisher key fails loud at the delivery that needs it.
+#
+# ⚠️ WHICH of their checks that is, corrected 2026-11-29 by the views-postprocessing
+# session, who measured it on the 1.5.0 tag. The refusal this design depends on is
+# `appwrite_env.assert_env_declared` — unconditional in 1.5.0, runs first in
+# `_partner_appwrite_config`, already covers APPWRITE_CRAFD_PUBLISHER_API_KEY, and raises
+# `EnvironmentError` naming the variable. It is NOT
+# `assert_audience_is_not_the_shelf`, which this comment previously named: that
+# function's CREDENTIAL branch was conditional in 1.5.0 (their #368), guarded on both
+# values being non-blank strings, so a whitespace key skipped the comparison. Fixed on
+# their `development` in their #371, unreleased. Their project-id half was never
+# conditional, so even the 1.5.0 hole addressed CRAF'd's own project and produced a late
+# 401 rather than a wrong-project write.
+#
+# The lesson, since it will recur: I read the right file and took the guarantee from the
+# wrong half of it, on a version where that half did not hold. A named function is not a
+# guarantee until you know which branch of it runs and in which release.
 #
 # ADR-018 is untouched: this file is still the ONE writer of this environment. The ADR
 # constrains who writes, not how many names they carry.
@@ -306,17 +320,47 @@ platform_env_dotenv_value() {
     | tail -1 | cut -d= -f2- | sed -e 's/^[[:space:]]*//' -e 's/^"\(.*\)"$/\1/' -e "s/^'\(.*\)'\$/\1/"
 }
 
+# Is this a credential, or just characters? Whitespace-only is not a credential, and
+# treating it as one is NOT a cosmetic distinction — it is the difference between a loud
+# refusal and a wasted delivery.
+#
+# 🔴 Measured by the views-postprocessing session on the real 1.5.0 manager path and
+# reported 2026-11-29: their declaration check `assert_env_declared` decides membership
+# with `not os.getenv(name)`, so a single space passes as DECLARED. Their value-level
+# isolation check was conditional in 1.5.0 (their #368, fixed on their `development` in
+# their #371, unreleased), so a whitespace key skipped the comparison too. The delivery
+# then proceeds all the way to a 401 from inside the upload, after the whole read and
+# transform. Their words: "do not use a whitespace-only value as your marker for absent —
+# unexport the name, or leave it empty."
+#
+# So this file makes whitespace-only mean absent, and `unset`s the name to make it so. We
+# cannot leave an operator's blank value in place and merely report it: the child would
+# still receive it through `os.getenv`, which would make our own report a lie AND still
+# buy the late 401. Unsetting converts it into the case their declaration check refuses
+# unconditionally and immediately, which is the outcome they measured as safe.
+platform_env_value_is_a_credential() {
+  [ -n "${1//[[:space:]]/}" ]
+}
+
 platform_env_export_optional_secrets() {
-  local name value carried="" absent=""
+  local name value carried="" absent="" blanked=""
   for name in $PLATFORM_ENV_OPTIONAL_SECRET_NAMES; do
     # Already in the shell with a real value: export it, in case it was set but not
     # exported — the C-112 trap, which does not care which name it wears. An exported but
-    # EMPTY value deliberately falls through to `.env` instead of being reported carried:
-    # a cleared or mistyped profile line must not produce a positive claim.
-    if [ -n "${!name:-}" ]; then
+    # EMPTY or whitespace-only value deliberately falls through to `.env` instead of being
+    # reported carried: a cleared or mistyped profile line must not produce a positive
+    # claim, and must not be passed on as if it were a key.
+    if platform_env_value_is_a_credential "${!name:-}"; then
       export "${name?}"
       carried="$carried $name"
       continue
+    fi
+    # Declared but not a credential. Record it so the operator is told their line is
+    # wrong rather than missing — two different fixes — and remove it, so what we report
+    # and what the child receives are the same thing.
+    if [ -n "${!name:-}" ]; then
+      blanked="$blanked $name"
+      unset "$name"
     fi
     # Not usable from the shell. Read it out of `.env` — WITHOUT sourcing that file.
     #
@@ -334,15 +378,23 @@ platform_env_export_optional_secrets() {
     # Reading one name cannot have that effect, and it also removes the need to tolerate
     # an unparseable `.env` with a swallowed error, which the header forbids 60 lines up.
     value="$(platform_env_dotenv_value "$name")" || value=""
-    if [ -n "$value" ]; then
+    # Same credential test as the shell path. `.env` is the likelier source of a blank:
+    # `NAME=" "` survives the quote-stripping in platform_env_dotenv_value as a single
+    # space, and `NAME=` as the empty string. Neither is a key.
+    if platform_env_value_is_a_credential "$value"; then
       export "${name?}=${value}"
       carried="$carried $name"
       continue
     fi
+    [ -n "$value" ] && blanked="$blanked $name"
     absent="$absent $name"
   done
   [ -n "$carried" ] && echo "  audience secrets carried:$carried" >&2
   [ -n "$absent" ]  && echo "  audience secrets absent:$absent (only the delivery that needs one will refuse)" >&2
+  # Reported separately from "absent" on purpose: a declared-but-blank name is a typo to
+  # correct, an absent one is a key to supply. Collapsing them would send the operator
+  # looking for the wrong thing. The name is printed; the value never is.
+  [ -n "$blanked" ] && echo "  audience secrets DECLARED BUT BLANK, discarded:$blanked (whitespace-only is not a credential; the consumer would accept it as declared and then fail with a 401)" >&2
   return 0
 }
 

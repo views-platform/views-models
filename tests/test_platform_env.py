@@ -377,8 +377,14 @@ def test_an_absent_audience_secret_is_not_fatal(repo):
     """Absence is reported, not refused — and that is deliberate.
 
     Refusing here would break every FAO run to protect a CRAF'd one. views-postprocessing
-    refuses at the point of use instead (`assert_audience_is_not_the_shelf`), which is
-    where the caller that actually needs the key can be named.
+    refuses at the point of use instead, which is where the caller that needs the key can
+    be named: `appwrite_env.assert_env_declared`, unconditional in 1.5.0, raising
+    `EnvironmentError` naming the variable before any client is built.
+
+    ⚠️ This docstring first named `assert_audience_is_not_the_shelf`. That was the wrong
+    half of the right file — its credential branch was conditional in 1.5.0 (their #368),
+    so a blank key skipped the comparison. Corrected by that repo's own measurement on the
+    1.5.0 tag, 2026-11-29.
     """
     r = call(repo, "platform_env_load >/dev/null", env_extra=_secret(repo))
     assert r.returncode == 0, r.stderr
@@ -519,3 +525,93 @@ def test_an_exported_but_empty_audience_secret_is_not_reported_carried(repo):
     assert "absent: APPWRITE_CRAFD_PUBLISHER_API_KEY" in r.stderr, (
         f"an empty value must read as absent, not carried; stderr: {r.stderr!r}"
     )
+
+
+# ── whitespace-only is not a credential (views-postprocessing, 2026-11-29) ────────────
+# That repo measured its own 1.5.0 manager path and reported: `assert_env_declared` decides
+# membership with `not os.getenv(name)`, so a single space passes as DECLARED, and the
+# delivery then runs to a 401 from inside the upload — after the whole read and transform.
+# Their instruction was explicit: "do not use a whitespace-only value as your marker for
+# absent — unexport the name, or leave it empty." These pin that.
+
+
+@pytest.mark.parametrize(
+    "blank",
+    [" ", "  ", "\t", "\n"],
+    ids=["space", "two-spaces", "tab", "newline"],
+)
+def test_a_whitespace_only_audience_secret_is_discarded_not_passed_on(repo, blank):
+    """It must not reach the child, because the consumer would accept it as declared.
+
+    Asserting the value is gone from the EXPORTED environment, not merely that we called it
+    absent. Reporting absence while still passing the value on would make our own message a
+    lie and still buy the late 401 — so the function `unset`s the name.
+    """
+    (repo / ".env").write_text(
+        "APPWRITE_DATASTORE_API_KEY=required-secret\n", encoding="utf-8"
+    )
+    r = call(
+        repo,
+        'platform_env_load >/dev/null\n'
+        'env | grep -q "^APPWRITE_CRAFD_PUBLISHER_API_KEY=" && echo PRESENT || echo GONE',
+        env_extra={"APPWRITE_CRAFD_PUBLISHER_API_KEY": blank},
+    )
+    assert r.returncode == 0, r.stderr
+    assert "GONE" in r.stdout, (
+        "a whitespace-only value must not reach the child; the consumer's declaration "
+        f"check accepts it as declared. stdout: {r.stdout!r}"
+    )
+
+
+def test_a_whitespace_only_audience_secret_is_reported_as_blank_not_just_absent(repo):
+    """A typo and a missing key need different fixes, so they get different messages."""
+    (repo / ".env").write_text(
+        "APPWRITE_DATASTORE_API_KEY=required-secret\n", encoding="utf-8"
+    )
+    r = call(
+        repo,
+        "platform_env_load >/dev/null",
+        env_extra={"APPWRITE_CRAFD_PUBLISHER_API_KEY": "   "},
+    )
+    assert r.returncode == 0, r.stderr
+    assert "BLANK" in r.stderr, (
+        "a declared-but-blank name must be distinguished from an absent one, or the "
+        f"operator looks for the wrong thing. stderr: {r.stderr!r}"
+    )
+    assert "APPWRITE_CRAFD_PUBLISHER_API_KEY" in r.stderr
+
+
+def test_a_whitespace_only_value_in_dotenv_is_also_discarded(repo):
+    """`NAME=" "` in `.env` survives quote-stripping as a single space. Same rule."""
+    (repo / ".env").write_text(
+        'APPWRITE_DATASTORE_API_KEY=required-secret\n'
+        'APPWRITE_CRAFD_PUBLISHER_API_KEY=" "\n',
+        encoding="utf-8",
+    )
+    r = call(
+        repo,
+        'platform_env_load >/dev/null\n'
+        'env | grep -q "^APPWRITE_CRAFD_PUBLISHER_API_KEY=" && echo PRESENT || echo GONE',
+    )
+    assert r.returncode == 0, r.stderr
+    assert "GONE" in r.stdout, r.stdout
+    assert "BLANK" in r.stderr, r.stderr
+
+
+def test_a_real_audience_secret_is_still_carried_after_the_blank_rule(repo):
+    """The blank rule must not have eaten the working case."""
+    (repo / ".env").write_text(
+        "APPWRITE_DATASTORE_API_KEY=required-secret\n"
+        "APPWRITE_CRAFD_PUBLISHER_API_KEY=a-real-looking-key\n",
+        encoding="utf-8",
+    )
+    r = call(
+        repo,
+        'platform_env_load >/dev/null\n'
+        'env | grep -q "^APPWRITE_CRAFD_PUBLISHER_API_KEY=a-real-looking-key$" '
+        '&& echo REACHES || echo ABSENT',
+    )
+    assert r.returncode == 0, r.stderr
+    assert "REACHES" in r.stdout, r.stdout
+    assert "carried: APPWRITE_CRAFD_PUBLISHER_API_KEY" in r.stderr, r.stderr
+    assert "BLANK" not in r.stderr, r.stderr
