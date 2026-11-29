@@ -321,3 +321,91 @@ def test_load_validates_and_uses_the_documented_order(repo):
     assert "STATUS=0" not in result.stdout, (
         "platform_env_load returned success with the secret missing — it must validate"
     )
+
+
+# ── #755: the audience secrets, carried beside the required one ───────────────────────
+# `views-postprocessing` 1.5.0 reads `APPWRITE_CRAFD_PUBLISHER_API_KEY` to write into
+# CRAF'd's own Appwrite project. This file carried exactly one secret name, so that key
+# had nowhere to live. These tests pin the three properties that make the addition safe:
+# a present key reaches the child, an absent one is NOT fatal, and no value is rendered.
+
+
+def _secret(repo, extra=None):
+    """env with the required secret satisfied, so the optional one is what is under test."""
+    env = {"APPWRITE_DATASTORE_API_KEY": "required-secret"}
+    env.update(extra or {})
+    return env
+
+
+def test_an_exported_audience_secret_reaches_the_child(repo):
+    """Exported already: carried through, and SAID so.
+
+    The report matters as much as the carry. An operator running a CRAF'd delivery has no
+    other way to see, before the delivery refuses minutes later, whether the publisher key
+    came along.
+    """
+    r = call(
+        repo,
+        'platform_env_load >/dev/null || exit 9\n'
+        'env | grep -q "^APPWRITE_CRAFD_PUBLISHER_API_KEY=" && echo REACHES || echo ABSENT',
+        env_extra=_secret(repo, {"APPWRITE_CRAFD_PUBLISHER_API_KEY": "publisher-value"}),
+    )
+    assert r.returncode == 0, r.stderr
+    assert "REACHES" in r.stdout, r.stdout
+    assert "audience secrets carried: APPWRITE_CRAFD_PUBLISHER_API_KEY" in r.stderr, r.stderr
+
+
+def test_an_audience_secret_set_but_not_exported_is_promoted(repo):
+    """The C-112 trap, for the optional name too.
+
+    A set-but-unexported value reaches no child. The required secret already promotes;
+    an optional one that merely passed the `[ -n ... ]` test and moved on would be the
+    same report-success-deliver-nothing shape, wearing a different name.
+    """
+    r = call(
+        repo,
+        'APPWRITE_CRAFD_PUBLISHER_API_KEY=publisher-value\n'   # set, NOT exported
+        'platform_env_load >/dev/null || exit 9\n'
+        'env | grep -q "^APPWRITE_CRAFD_PUBLISHER_API_KEY=" && echo REACHES || echo ABSENT',
+        env_extra=_secret(repo),
+    )
+    assert r.returncode == 0, r.stderr
+    assert "REACHES" in r.stdout, r.stdout
+
+
+def test_an_absent_audience_secret_is_not_fatal(repo):
+    """Absence is reported, not refused — and that is deliberate.
+
+    Refusing here would break every FAO run to protect a CRAF'd one. views-postprocessing
+    refuses at the point of use instead (`assert_audience_is_not_the_shelf`), which is
+    where the caller that actually needs the key can be named.
+    """
+    r = call(repo, "platform_env_load >/dev/null", env_extra=_secret(repo))
+    assert r.returncode == 0, r.stderr
+    assert "audience secrets absent: APPWRITE_CRAFD_PUBLISHER_API_KEY" in r.stderr, r.stderr
+
+
+def test_an_audience_secret_value_is_never_rendered(repo):
+    """Same rule as the required secret: names may be printed, values never.
+
+    A loader that proves it found a credential by showing it has published it.
+    """
+    r = call(
+        repo,
+        "platform_env_load >/dev/null",
+        env_extra=_secret(repo, {"APPWRITE_CRAFD_PUBLISHER_API_KEY": "s3cret-publisher-value"}),
+    )
+    assert "s3cret-publisher-value" not in r.stdout
+    assert "s3cret-publisher-value" not in r.stderr
+
+
+def test_the_required_secret_is_still_fatal_when_absent(repo):
+    """The optional list must not have softened the required one.
+
+    This is the mutation that would make the whole change dangerous: if adding optional
+    names turned the required secret into just another optional one, every caller would
+    get a silently incomplete environment.
+    """
+    r = call(repo, "platform_env_load >/dev/null")
+    assert r.returncode != 0, "an absent APPWRITE_DATASTORE_API_KEY must still be fatal"
+    assert "APPWRITE_DATASTORE_API_KEY" in r.stderr, r.stderr
