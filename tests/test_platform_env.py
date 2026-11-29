@@ -615,3 +615,43 @@ def test_a_real_audience_secret_is_still_carried_after_the_blank_rule(repo):
     assert "REACHES" in r.stdout, r.stdout
     assert "carried: APPWRITE_CRAFD_PUBLISHER_API_KEY" in r.stderr, r.stderr
     assert "BLANK" not in r.stderr, r.stderr
+
+
+def test_the_blank_and_absent_reports_remain_distinguishable(repo):
+    """C-202. This loader is the ONLY place on the platform where a mistyped credential
+    is distinguishable from a missing one, and the distinction lives in a message.
+
+    After #760 unsets a whitespace-only value, the consumer sees the same absence either
+    way: views-postprocessing's `assert_env_declared` decides membership with
+    `not os.getenv(name)` and **never reads the value** — deliberately, because a function
+    that reads secrets to judge them cannot safely log which names are missing. So "the
+    operator typed a blank" is knowable only here.
+
+    Nothing downstream consumes that distinction, no exit code reflects it, and no artefact
+    records it. Folding `DECLARED BUT BLANK` into `absent` would therefore delete the
+    information from the whole platform, and **nothing would report its loss** — which is
+    why this is a test and not a comment. A comment asks; a test refuses.
+
+    Named by the views-postprocessing session on 2026-11-29 as a consequence of the fix it
+    had itself prompted.
+    """
+    (repo / ".env").write_text(
+        "APPWRITE_DATASTORE_API_KEY=required-secret\n", encoding="utf-8"
+    )
+    blank = call(
+        repo,
+        "platform_env_load >/dev/null",
+        env_extra={"APPWRITE_CRAFD_PUBLISHER_API_KEY": " "},
+    ).stderr
+    missing = call(repo, "platform_env_load >/dev/null").stderr
+
+    assert blank != missing, (
+        "a mistyped credential and a missing one must not produce the same report: this "
+        "loader is the only place the difference survives (C-202)"
+    )
+    name = "APPWRITE_CRAFD_PUBLISHER_API_KEY"
+    assert name in blank and name in missing, "both must name the variable"
+    assert "BLANK" in blank, f"the blank case must say so; got {blank!r}"
+    assert "BLANK" not in missing, (
+        f"the absent case must NOT claim a blank was declared; got {missing!r}"
+    )
