@@ -63,6 +63,26 @@ it was written and is recorded rather than deleted, for the same reason as the
 retraction above: a decision file that says an event never happened is how nobody
 retracts what was already shipped.**
 
+🔴 **NEITHER OF THE TWO WIRES BELOW IS A DELIVERABLE, A FALLBACK OR A STOPGAP.** Recorded
+here on 2026-11-30, because the paragraph below reads like an asset register and a reader
+in a hurry would reach for one. Simon's decision, relayed by the views-crafdapi session the
+same day: **the first CRAF'd delivery must come from a completely clean run, end to end,
+started from views-models**, so that a problem can be traced to the pipeline rather than to
+one old folder. He had already confirmed on 2026-11-29 that the 2026-11-12 `chrome_box` run
+was **voided** and a new run is needed.
+
+So both wires exist as **evidence that reconciliation works** and as the input crafdapi
+measured 1,024 draws against — nothing more. ⚠️ The 2026-11-12 bullet below still describes
+its run as the one views-crafdapi's launch ready list "names for delivery". That ready-list
+entry (A4) is stale for the same reason: the run it names is the voided one.
+
+⚠️ **And the hold on the 2026-11-02 folder has been LIFTED** (views-crafdapi session,
+2026-11-30). `HOLD_DO_NOT_DELETE.md` says to lift it "when that session confirms the real
+CRAF'd upload is verified" — a condition that will never be met, because that folder is not
+the delivery and will not become one. **3.1 GB, 111 files, nothing git-tracked.** Deleting
+it is Simon's call, not this file's and not a peer session's; it is recorded here so the
+next reader does not re-derive the hold's status from a note whose condition is void.
+
 Two reconciled wires exist, both verified on disk 2026-11-25:
 
   - **2026-11-02** — `data/generated/wire_contract/chrome_box_forecasting_20261102_112346/`,
