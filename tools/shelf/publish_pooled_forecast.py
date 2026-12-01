@@ -36,16 +36,28 @@ USAGE
     # the real thing, after reading the above
     python -m tools.shelf.publish_pooled_forecast --pool <same> --publish
 
-It needs the nine shelf variables (`PredictionStoreConfig.from_environment()` fails loud and
-names the missing one): APPWRITE_ENDPOINT, APPWRITE_DATASTORE_PROJECT_ID,
-APPWRITE_DATASTORE_API_KEY, APPWRITE_PROD_FORECASTS_{BUCKET_ID,BUCKET_NAME,COLLECTION_ID,
-COLLECTION_NAME}, APPWRITE_METADATA_DATABASE_{ID,NAME}.
+IT LOADS ITS OWN ENVIRONMENT, so it needs no wrapper. The eight non-secret coordinates are
+exported from views-appwrite's `coordinate_registry.toml` through that registry's own canonical
+reader (`--registry` to point elsewhere, `--no-env-load` to opt out); the one secret,
+APPWRITE_DATASTORE_API_KEY, is read from `.env` if it is not already exported. A value already
+in the environment is never overwritten from a file — during a rotation the environment is the
+fresher of the two.
+
+All nine are reported present-or-absent BEFORE the ~27 GiB load, and `--publish` refuses on a
+missing one. `PredictionStoreConfig.from_environment()` is still the authority; this is earlier
+and cheaper, not a second implementation.
+
+⛔ It also refuses to publish from an interpreter whose views-pipeline-core differs from the one
+the MANIFEST says built the pool, because the publisher stamps its own self-reported version
+into every shard's provenance. `--allow-version-mismatch` overrides that, deliberately loudly.
 """
 
 from __future__ import annotations
 
 import argparse
+import os
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -59,6 +71,142 @@ TARGETS = ("lr_sb_best", "lr_ns_best", "lr_os_best")
 #: views-postprocessing's `source_selection` matches on it, so it is reproduced exactly rather
 #: than invented. The timestamp comes from the pool directory, which is the only place on this
 #: machine that still knows it.
+REPO = Path(__file__).resolve().parents[2]
+
+#: The owned registry, read rather than copied (þing-01's read-don't-copy rule). Overridable
+#: with --registry for a checkout that does not sit beside views-appwrite.
+DEFAULT_REGISTRY = (
+    REPO.parent / "views-appwrite" / "docs" / "ADRs" / "platform" / "coordinate_registry.toml"
+)
+
+#: The nine `PredictionStoreConfig.from_environment()` requires. Named here so a missing one
+#: is reported in seconds rather than as a ConfigurationException after a ~27 GiB load.
+REQUIRED = (
+    "APPWRITE_ENDPOINT",
+    "APPWRITE_DATASTORE_PROJECT_ID",
+    "APPWRITE_DATASTORE_API_KEY",
+    "APPWRITE_PROD_FORECASTS_BUCKET_ID",
+    "APPWRITE_PROD_FORECASTS_BUCKET_NAME",
+    "APPWRITE_PROD_FORECASTS_COLLECTION_ID",
+    "APPWRITE_PROD_FORECASTS_COLLECTION_NAME",
+    "APPWRITE_METADATA_DATABASE_ID",
+    "APPWRITE_METADATA_DATABASE_NAME",
+)
+
+#: `pipeline_core: 3.4.0 (floor 3.4.0)` in the MANIFEST the pod writes beside the pool.
+MANIFEST_PIPELINE_CORE = re.compile(r"^pipeline_core:\s*(?P<version>[0-9][0-9A-Za-z.+-]*)", re.M)
+
+
+def load_platform_environment(registry: Path) -> tuple[int, Path | None]:
+    """Export the nine coordinates this entry point needs, and the one secret.
+
+    ⛔ WHY THIS LIVES HERE NOW. pipeline-core stopped auto-loading a `.env` from the working
+    directory (#346, register C-177) — a library reading whatever `.env` its caller stands in
+    is what the Appwrite Seam Contract §3 forbids — so the ENTRY POINT must load the
+    coordinates. This script had no loader, so calling it directly died with
+    `ConfigurationException: Missing required environment variables` on all nine, and the
+    workaround was a dated one-shot wrapper per run with the pool path typed inside it
+    (`publish_chrome_box_20261102.py`, `publish_chrome_box_20261112.py`).
+
+    Those two files each said the same thing: *"THIRD OCCURRENCE SHOULD PARAMETERISE THIS. The
+    only thing that differs between them is POOL — the loader below is generic. A third run
+    means the pool belongs in argv, not in a new file."* This is that third run, so the loader
+    moved here and `--pool` is the argument it always should have been. The two dated files are
+    left alone: they are the record of what was published on those days.
+
+    ⚠️ Does NOT re-implement the check. `PredictionStoreConfig.from_environment()` remains the
+    authority and fails loud; this reports earlier and more cheaply.
+
+    An operator who has already exported the nine keeps them: a value present in the
+    environment is never overwritten from a file, because the environment is the fresher of
+    the two during a rotation and silently replacing it is the C-177 defect in miniature.
+    """
+    loaded = 0
+    if registry.is_file():
+        out = subprocess.run(
+            [sys.executable, "tools/credentials/registry_to_env.py", str(registry)],
+            capture_output=True, text=True, check=True, cwd=REPO,
+        ).stdout
+        for line in out.splitlines():
+            # ⛔ First '=' only. Values contain spaces; a shell `source` of this gets 6 of 9.
+            if re.match(r"^[A-Z][A-Z0-9_]*=", line):
+                name, value = line.split("=", 1)
+                if not os.environ.get(name):
+                    os.environ[name] = value.strip().strip('"').strip("'")
+                    loaded += 1
+
+    secret_file = REPO / ".env"
+    used: Path | None = None
+    if secret_file.is_file() and not os.environ.get("APPWRITE_DATASTORE_API_KEY"):
+        for line in secret_file.read_text().splitlines():
+            if line.strip().startswith("APPWRITE_DATASTORE_API_KEY="):
+                name, value = line.split("=", 1)
+                os.environ[name.strip()] = value.strip().strip('"').strip("'")
+                used = secret_file
+    return loaded, used
+
+
+def refuse_a_version_the_pool_was_not_built_with(pool: Path, allow_mismatch: bool) -> str:
+    """⛔ The publisher stamps ITS OWN self-reported version into every shard's provenance.
+
+    So publishing a pool built by pipeline-core 3.4.0 from an interpreter holding 3.6.0 labels
+    108 shards with a version that never touched the numbers. That is a provenance lie a
+    partner cannot detect, which is the class this repository treats as Tier 1.
+
+    The pod writes `pipeline_core: <version>` into the MANIFEST beside the pool, so the
+    producing version is knowable rather than assumed. Searched upward exactly as the residual
+    is, because the pod writes both beside `parquet/` rather than inside it.
+
+    ⚠️ The earlier dated wrapper gated on `version.startswith("3.5.")` — a literal typed by
+    hand, which goes stale the moment a release lands and says nothing about THIS pool. This
+    compares the pool's own record against the running interpreter instead.
+
+    Returns the version that will be stamped. Refuses on a mismatch unless explicitly allowed;
+    reports and proceeds when the MANIFEST does not record one, because a missing record is not
+    evidence of agreement and the operator should see which version is about to be written.
+    """
+    import importlib.metadata as md
+
+    try:
+        running = md.version("views-pipeline-core")
+    except md.PackageNotFoundError:
+        raise Refuse(
+            "views-pipeline-core is not installed in this interpreter, so there is no version "
+            "to stamp into the shards. Run this from the environment that holds it."
+        )
+
+    produced = None
+    for directory in (pool, *pool.parents[:3]):
+        candidate = directory / "MANIFEST"
+        if candidate.is_file():
+            match = MANIFEST_PIPELINE_CORE.search(candidate.read_text())
+            if match:
+                produced = match.group("version")
+            break
+
+    if produced is None:
+        print(f"pipeline-core:  {running}  (stamped into every shard)")
+        print("  ⚠️  no `pipeline_core:` line found in a MANIFEST at or above the pool, so the "
+              "version that produced it is unknown and this stamp is unverified.")
+        return running
+
+    if produced == running or allow_mismatch:
+        note = "" if produced == running else "  ⚠️  MISMATCH ALLOWED BY FLAG"
+        print(f"pipeline-core:  {running}  (pool built with {produced}){note}")
+        return running
+
+    raise Refuse(
+        f"⛔ REFUSING: this interpreter holds views-pipeline-core {running}, but the MANIFEST "
+        f"beside the pool records that it was built with {produced}. The publisher stamps its "
+        f"OWN version into all shards' provenance, so publishing now would label every shard "
+        f"{running} when {produced} produced the numbers — a provenance claim a partner cannot "
+        f"check.\n"
+        f"  Either publish from an environment holding {produced}, or pass "
+        f"--allow-version-mismatch if you have established that the difference does not change "
+        f"what is written."
+    )
+
+
 POOL_DIR = re.compile(r"^predictions_(?P<run_type>[a-z]+)_(?P<ts>\d{8}_\d{6})$")
 
 
@@ -180,6 +328,27 @@ def main(argv: list[str] | None = None) -> int:
             "all three. ⛔ Only use it to resume: see the note in main()."
         ),
     )
+    ap.add_argument(
+        "--registry", default=DEFAULT_REGISTRY, type=Path,
+        help=(
+            "views-appwrite's coordinate_registry.toml, READ not copied. Default assumes the "
+            "sibling checkout. The nine coordinates are exported from it."
+        ),
+    )
+    ap.add_argument(
+        "--no-env-load", action="store_true",
+        help=(
+            "do not read the registry or .env; use only what is already exported. For an "
+            "operator who exports the nine themselves."
+        ),
+    )
+    ap.add_argument(
+        "--allow-version-mismatch", action="store_true",
+        help=(
+            "publish although this interpreter's views-pipeline-core differs from the one the "
+            "MANIFEST says built the pool. The version is stamped into every shard."
+        ),
+    )
     args = ap.parse_args(argv)
 
     # ⛔ RESUME, NOT SELECTION. The manifest is uploaded LAST per (run, target) and is the
@@ -213,6 +382,35 @@ def main(argv: list[str] | None = None) -> int:
     print(f"run_type:  {run_type}")
     print(f"level:     {args.level}")
     print(f"residual:  {residual}  — ✅ FULLY RECONCILED")
+
+    # ⛔ ORDER IS LOAD-BEARING. Everything above costs nothing and needs no credential. The
+    # environment is settled HERE, before `load_pf` reads ~27 GiB, because the failure this
+    # prevents is the one pod_run_fao_delivery.sh's author wrote a whole preflight about: a
+    # missing coordinate surfacing after the expensive work is already paid for.
+    if args.no_env_load:
+        print("env:       --no-env-load; using only what is already exported")
+    else:
+        loaded, secret_file = load_platform_environment(args.registry)
+        origin = f"; secret from {secret_file}" if secret_file else ""
+        print(f"env:       {loaded} coordinate(s) exported from {args.registry}{origin}")
+
+    missing = [name for name in REQUIRED if not os.environ.get(name)]
+    if missing and args.publish:
+        raise Refuse(
+            f"⛔ {len(missing)} of {len(REQUIRED)} required environment values are absent: "
+            f"{missing}\n"
+            f"  Nothing was sent. A missing identifier fails the publish exactly as hard as a "
+            f"missing secret, so all nine are required.\n"
+            f"  The eight coordinates come from the registry; APPWRITE_DATASTORE_API_KEY is a "
+            f"secret and is placed by the operator — it is not in the registry and never will "
+            f"be."
+        )
+    if missing:
+        print(f"           ⚠️  {len(missing)} absent, which --publish would refuse: {missing}")
+    else:
+        print(f"           all {len(REQUIRED)} required values present")
+
+    stamped = refuse_a_version_the_pool_was_not_built_with(pool, args.allow_version_mismatch)
     print()
 
     # ⛔ Load ALL targets before publishing ANY. A load failure after a partial upload leaves
@@ -273,7 +471,8 @@ def main(argv: list[str] | None = None) -> int:
         )
         print(f"  manifest: {manifest}")
 
-    print(f"\n{len(selected)} of {len(TARGETS)} targets published under run_id {run_id}.")
+    print(f"\n{len(selected)} of {len(TARGETS)} targets published under run_id {run_id}, "
+          f"stamped views-pipeline-core {stamped}.")
     print("Read it back from the shelf by that run_id before trusting it.")
     return 0
 

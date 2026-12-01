@@ -35,10 +35,13 @@ if str(REPO) not in sys.path:
 
 from tools.shelf.publish_pooled_forecast import (  # noqa: E402
     POOL_DIR,
+    REQUIRED,
     TARGETS,
     Refuse,
+    load_platform_environment,
     main,
     refuse_a_partial_pool,
+    refuse_a_version_the_pool_was_not_built_with,
     refuse_unless_the_residual_says_fully,
     run_identity,
 )
@@ -307,3 +310,123 @@ def test_main_checks_the_pool_before_reading_anything_expensive(tmp_path: Path) 
     with pytest.raises(Refuse, match="no y_pred.npy"):
         main(["--pool", str(pool)])
 
+
+
+# ─────────────────────────────────────────────────────────────────────────────────────────
+# The pool comes from argv, and the entry point loads its own environment (#767).
+#
+# These guard the two things that made this script unusable alone, and whose workaround was
+# a dated one-shot wrapper per run with the pool path typed inside it.
+# ─────────────────────────────────────────────────────────────────────────────────────────
+
+import importlib.metadata as _md  # noqa: E402
+import os  # noqa: E402
+
+
+def _installed_pipeline_core() -> str:
+    return _md.version("views-pipeline-core")
+
+
+def test_a_pool_whose_manifest_names_another_pipeline_core_refuses(tmp_path: Path) -> None:
+    """The publisher stamps its OWN version into every shard, so a mismatch is a provenance
+    lie a partner cannot detect. Refusing is the only honest option."""
+    pool = _pool(tmp_path)
+    (tmp_path / "MANIFEST").write_text("pipeline_core: 0.0.1 (floor 0.0.1)\n")
+    with pytest.raises(Refuse) as refusal:
+        refuse_a_version_the_pool_was_not_built_with(pool, allow_mismatch=False)
+    message = refusal.value.args[0]
+    assert "0.0.1" in message, "the refusal must name the version that built the pool"
+    assert _installed_pipeline_core() in message, "and the one that would be stamped"
+
+
+def test_the_version_mismatch_can_be_overridden_but_stamps_the_running_version(tmp_path: Path) -> None:
+    """--allow-version-mismatch proceeds, and returns what will actually be written — not what
+    the pool was built with. A flag that silently reported the pool's version would make the
+    override worse than no guard."""
+    pool = _pool(tmp_path)
+    (tmp_path / "MANIFEST").write_text("pipeline_core: 0.0.1 (floor 0.0.1)\n")
+    assert refuse_a_version_the_pool_was_not_built_with(
+        pool, allow_mismatch=True
+    ) == _installed_pipeline_core()
+
+
+def test_a_matching_manifest_version_is_accepted(tmp_path: Path) -> None:
+    pool = _pool(tmp_path)
+    (tmp_path / "MANIFEST").write_text(
+        f"pipeline_core: {_installed_pipeline_core()} (floor 3.4.0)\n"
+    )
+    assert refuse_a_version_the_pool_was_not_built_with(
+        pool, allow_mismatch=False
+    ) == _installed_pipeline_core()
+
+
+def test_an_absent_manifest_does_not_refuse_but_is_not_silent(tmp_path: Path, capsys) -> None:
+    """⚠️ A deliberate asymmetry from the residual guard, where absence IS a refusal (ADR-025).
+
+    The residual carries the delivery's central claim, so it cannot be absent. The version is
+    provenance: valuable, but refusing on its absence would block publishing any pool produced
+    before the MANIFEST carried the line. So it warns — and the warning must be visible, or
+    this becomes a silent unverified stamp.
+    """
+    pool = _pool(tmp_path)
+    assert refuse_a_version_the_pool_was_not_built_with(
+        pool, allow_mismatch=False
+    ) == _installed_pipeline_core()
+    printed = capsys.readouterr().out
+    assert "unverified" in printed, "an unknown producing version must be stated, not skipped"
+
+
+def test_the_manifest_version_is_read_from_beside_parquet_not_only_inside_the_pool(tmp_path: Path) -> None:
+    """Same upward search as the residual, because the pod writes both beside `parquet/`."""
+    pool = _pool(tmp_path)
+    (tmp_path / "MANIFEST").write_text("pipeline_core: 0.0.1 (floor 0.0.1)\n")
+    with pytest.raises(Refuse):
+        refuse_a_version_the_pool_was_not_built_with(pool, allow_mismatch=False)
+
+
+def test_an_already_exported_value_is_never_overwritten_from_a_file(tmp_path: Path, monkeypatch) -> None:
+    """⛔ The C-177 defect in miniature: during a rotation the environment holds the NEW key and
+    the file holds the old one, so a loader that prefers the file silently un-rotates it. This
+    is the same defect #755 fixed in platform_env.sh and it must not be reintroduced here.
+    """
+    monkeypatch.setenv("APPWRITE_DATASTORE_API_KEY", "shell-CURRENT-rotated-key")
+    load_platform_environment(tmp_path / "no-such-registry.toml")
+    assert os.environ["APPWRITE_DATASTORE_API_KEY"] == "shell-CURRENT-rotated-key"
+
+
+def test_a_missing_registry_is_not_fatal_on_its_own(tmp_path: Path) -> None:
+    """An operator who exports the nine by hand must not be blocked by an absent registry. The
+    refusal belongs to the REQUIRED check, which names what is actually missing."""
+    loaded, secret = load_platform_environment(tmp_path / "no-such-registry.toml")
+    assert loaded == 0
+
+
+def test_publishing_with_the_environment_incomplete_refuses_and_names_every_absence(tmp_path: Path, monkeypatch) -> None:
+    """The failure this replaces: a missing coordinate surfacing AFTER a ~27 GiB load. It must
+    fire before any frame is read, and name all of them rather than the first.
+    """
+    pool = _pool(tmp_path)
+    (tmp_path / "RECONCILIATION_RESIDUAL").write_text(FULLY)
+    for name in REQUIRED:
+        monkeypatch.delenv(name, raising=False)
+    with pytest.raises(Refuse) as refusal:
+        main([
+            "--pool", str(pool), "--publish", "--no-env-load",
+            "--registry", str(tmp_path / "absent.toml"),
+        ])
+    message = refusal.value.args[0]
+    for name in REQUIRED:
+        assert name in message, f"{name} is required but the refusal does not name it"
+
+
+def test_all_nine_required_names_are_the_ones_the_store_asks_for() -> None:
+    """A hand-typed roster goes stale the day the store adds a coordinate. It is pinned here so
+    the staleness is a test failure rather than a publish failure (the ADR-025 shape).
+    """
+    assert len(REQUIRED) == 9
+    assert REQUIRED[:3] == (
+        "APPWRITE_ENDPOINT",
+        "APPWRITE_DATASTORE_PROJECT_ID",
+        "APPWRITE_DATASTORE_API_KEY",
+    )
+    assert all(name.startswith("APPWRITE_") for name in REQUIRED)
