@@ -137,16 +137,35 @@ FRAMES_FLOOR=3.0.0
 # `ensembles/chrome_box/configs/config_hyperparameters.py`, pinned by
 # `tests/test_chrome_box_memory_is_the_measured_peak.py`.
 #
-# 80 rather than 68: headroom is the property, not fit. The runpod postmortem's 31 GB machine
-# did not OOM — it collapsed 25x, 32 steps/s to 0.11, from kernel reclaim, and ran for eight
-# hours. 80 admits the 87 GiB class that was used and refuses the 57 GiB class, which at the
-# measured peak is at 120%.
+# ⛔ SUPERSEDED 2026-12-01, AND THE OLD FLOOR WAS PERMISSIVE IN THE EXPENSIVE DIRECTION.
+# The 68.2 GiB above is the 2026-10-28 probe, which re-ran only pool and reconcile over
+# already-trained members. The FULL run of 2026-11-02 — members, pool and reconcile in one
+# invocation, which is what this script does — recorded in its own MANIFEST:
+#
+#     PEAK anon:  82973MiB  <- THE REQUIREMENT. Size a box from this and nothing else.
+#
+# 82973 MiB is **81.03 GiB**, and the floor was 80. So a box reporting 80 or 81 GiB PASSED
+# this preflight and would then have died after ~3 h of paid member training — the exact
+# failure the preflight exists to prevent, in the one direction that costs money. The old
+# comment's reasoning was sound ("headroom is the property, not fit"); it was applied to a
+# peak 13 GiB below the real one, because the probe's figure was the only one available when
+# this was written and it was explicitly labelled a lower bound.
+#
+# 84 rather than 81: headroom is still the property. The runpod postmortem's 31 GB machine did
+# not OOM — it collapsed 25x, 32 steps/s to 0.11, from kernel reclaim, and ran for eight hours.
+# 84 admits the 87 GiB class that completed the 2026-11-02 run (MANIFEST: "mem_floor: 80GB
+# enforced, box reported 87GB"), and refuses 80, 81 and the 57 GiB class.
+#
+# UPDATED 2026-12-01: the second completed full run (chrome_box_forecasting_20261201_044415,
+# same members and draws, on the same 87 GiB class) peaked at 83410 MiB = 81.46 GiB, 0.5% above
+# 2026-11-02. 84 still sits 2.5 GiB above it. Two runs now, not one — but still a requirement,
+# not a ceiling: a run with more members or more draws has not been measured.
 #
 # ⛔ This is NOT phase 1's floor. `pod_run_crafd_chain.sh` sets 16, correctly, because
 # chrome_crate is country-month: 96 MB of pool, ~2.0 MB peak RSS per member, 7 minutes. Using
 # one phase's figure for the other is the mistake that produced views-models#648 and, in the
 # other direction, told an operator to rent 87 GiB for a seven-minute job.
-MEM_FLOOR_GB=80
+MEM_FLOOR_GB=84
 
 # ⚠ DERIVED, not measured — the one floor in this script that is. From raw float32:
 #
@@ -156,10 +175,28 @@ MEM_FLOOR_GB=80
 #   ----------------------------------------------------------------------------
 #                                                                      ~80 GiB raw
 #
-# Parquet compresses, so 60 is the floor rather than 80. TRIGGER TO REPLACE IT: the first
-# successful run writes `pool:` into the MANIFEST below — which `phase2_pgm.sh` never reached,
-# because it died before the manifest stage. Use that figure and delete this arithmetic.
-DISK_FLOOR_GB=60
+# ⛔ THE TRIGGER ABOVE HAS FIRED, so this is no longer derived. The 2026-11-02 run reached the
+# manifest stage and recorded `pool: 27G` — the real on-disk size after parquet compression,
+# against the 26.7 GiB raw arithmetic. So compression bought essentially nothing here, and the
+# raw figure was right.
+#
+# What a run of this script actually needs on disk:
+#
+#   the pool, as written                                 27 G   (MANIFEST `pool: 27G`)
+#   the deliver/ copy of it                              27 G   (retrieval is from deliver/)
+#   the venv and the datafactory cache                  ~3 G
+#   ----------------------------------------------------------------
+#                                                       ~57 G
+#
+# ⚠️ The eight members are NOT in this total, deliberately: unlike phase 1, where they are
+# 176 MB, this script leaves its 26.7 GiB of member artefacts out of `deliver/` (see the
+# header). They still occupy the workspace during the run, but they are written and read in
+# the same place the pool is, so the peak is concurrent rather than additive.
+#
+# 75 rather than 57: the old floor of 60 sat at 105% of need, which is the same defect the
+# memory floor had — a check that passes a box which then runs out part-way through, after the
+# paid work is done. A disk that fills during the deliver/ copy loses the run at the last step.
+DISK_FLOOR_GB=75
 
 mkdir -p "$OUT" || { echo "!!! cannot create $OUT" >&2; exit 1; }
 
@@ -286,9 +323,9 @@ fi
 if [ -z "${MEM_GB:-}" ]; then
     note "cannot read a memory limit from either the cgroup or /proc/meminfo"
 elif [ "$MEM_GB" -lt "$MEM_FLOOR_GB" ]; then
-    note "only ${MEM_GB}GB of RAM visible to this container; need >= ${MEM_FLOOR_GB}GB. $ENSEMBLE's pool peaked at >= 68.2 GiB MEASURED on 2026-10-28 and that figure is a lower bound. Rank machines by RAM first (guide rule 1) and take the 87 GiB class."
+    note "only ${MEM_GB}GB of RAM visible to this container; need >= ${MEM_FLOOR_GB}GB. $ENSEMBLE's FULL run of 2026-12-01 peaked at 83410MiB = 81.46 GiB anon (its own MANIFEST, 'PEAK anon ... THE REQUIREMENT'), so anything at or below 81 dies after ~3h of paid member training. The older >= 68.2 GiB figure is the 2026-10-28 probe, which re-ran only pool and reconcile over already-trained members. Rank machines by RAM first (guide rule 1) and take the 87 GiB class, which is what completed."
 else
-    echo "  RAM visible to this container: ${MEM_GB}GB (floor ${MEM_FLOOR_GB}GB, from the MEASURED 68.2 GiB peak plus headroom)"
+    echo "  RAM visible to this container: ${MEM_GB}GB (floor ${MEM_FLOOR_GB}GB, from the MEASURED 81.46 GiB full-run peak plus headroom)"
 fi
 
 # Disk.

@@ -693,22 +693,47 @@ training. Phase 2's preflight refuses that case in seconds instead.
 | script | `tools/podrun/pod_run_crafd_chain.sh` | `tools/podrun/pod_run_chrome_box.sh` |
 | ensemble | `chrome_crate` (country-month) | `chrome_box` (pgm, reconciles to phase 1) |
 | members | the eight `*_condor` | the eight `*_sparrow` |
-| RAM floor | 16 GB | **80 GB** |
-| disk floor | 25 GB | 60 GB (DERIVED) |
+| RAM floor | 16 GB | **84 GB** |
+| disk floor | 25 GB | **75 GB** |
 | wall clock | **7 min**, whole phase | **~3 h 10 m** (184 min members + 4.4 min pool/reconcile) |
 | installs | yes, builds the venv | **nothing** — inherits phase 1's |
 
-Every figure above is measured on the 2026-10-28 run, not derived.
+Wall clock and member counts are measured on the 2026-10-28 run. **The two phase-2 floors were
+raised on 2026-12-01** against the 2026-11-02 FULL run, which is the one that resembles what the
+script does — see below.
 
 ### Rent for phase 2, not phase 1
 
-**Take the 87 GiB class.** `chrome_box`'s pool was measured at **≥ 68.2 GiB** cgroup anon
-through pool *and* reconcile, on a run that completed — so the 57 GiB class sits at 120% and
-does not fit. Phase 1's floor of 16 is honest for phase 1 and must not be used to size the box:
-a cm floor against a pgm peak rents a machine that dies after the training is paid for. The
-authoritative figure, with its lower-bound caveat, is in
-`ensembles/chrome_box/configs/config_hyperparameters.py`, pinned by
-`tests/test_chrome_box_memory_is_the_measured_peak.py`.
+**Take the 87 GiB class.**
+
+🔴 **The number to size from is 81.03 GiB, not 68.2.** The 2026-11-02 run — members, pool and
+reconcile in ONE invocation, which is what `pod_run_chrome_box.sh` does — recorded in its own
+MANIFEST: `PEAK anon: 82973MiB  <- THE REQUIREMENT. Size a box from this and nothing else.`
+That is **81.03 GiB**.
+
+⚠️ **An earlier version of this section said ≥ 68.2 GiB and the floor was 80, which was
+permissive in the expensive direction**: a box reporting 80 or 81 GiB passed the preflight and
+would then have died after ~3 h of paid member training. 68.2 GiB came from the 2026-10-28
+probe, which re-ran **only pool and reconcile** over already-trained members, and was
+explicitly labelled a lower bound; it was the only figure available when this was written.
+Corrected 2026-12-01: the floor is now 84, which admits the 87 GiB class that completed the
+2026-11-02 run (`mem_floor: 80GB enforced, box reported 87GB`) and refuses 80, 81 and the
+57 GiB class.
+
+⚠️ **Updated 2026-12-01:** a second full run (`chrome_box_forecasting_20261201_044415`, same
+members and draws, same 87 GiB class) peaked at **83410 MiB = 81.46 GiB**, 0.5% above the first.
+The floor of 84 still holds, with 2.5 GiB to spare. It is the requirement, not a ceiling — a run
+with more members or more draws has not been measured.
+
+Phase 1's floor of 16 is honest for phase 1 and must not be used to size the box: a cm floor
+against a pgm peak rents a machine that dies after the training is paid for. The config figure,
+with its lower-bound caveat, is in `ensembles/chrome_box/configs/config_hyperparameters.py`,
+pinned by `tests/test_chrome_box_memory_is_the_measured_peak.py`.
+
+**Disk was raised 60 → 75 for the same reason.** The derived 60 assumed parquet compression
+would help; the MANIFEST records `pool: 27G` against 26.7 GiB raw, so it bought nothing. The
+pool plus its `deliver/` copy plus the venv is ~57 G, and a floor of 60 sat at 105% of need —
+a disk that fills during the final copy loses the run at the last step.
 
 ⚠️ Ground rule 1 still applies and is now load-bearing rather than advisory: rank by RAM.
 
