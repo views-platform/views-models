@@ -56,7 +56,15 @@ here rather than corrected silently because a decision file that says an event n
 happened is how nobody retracts what was already shipped. **What to do about the shards
 already on CRAF'd's shelf is the maintainer's call, not this file's.**
 
-**Declared `paused`, and what remains is ONE thing — and it is not any of the three
+**ARMED 2026-12-01.** Simon's condition below — a completely clean run, end to end,
+started from views-models — was met that day: `chrome_box_forecasting_20261201_044415`,
+phase 1 (`chrome_crate`) and phase 2 (`chrome_box`) both STATUS=OK on one pod, residual
+`✅ FULLY RECONCILED`, 1,024 draws, published to the shelf with
+`tools/shelf/publish_pooled_forecast.py` and read back from the store (111 files: 36 shards
+and a manifest per target). Everything below this paragraph is the history of the pause,
+kept for the reason the file gives itself.
+
+**Declared `paused` (2026-10-28 to 2026-12-01), and what remained was ONE thing — and it is not any of the three
 bullets below.** All three of those are now closed. ⚠️ **The sentence that stood here
 until 2026-11-25 said "no reconciled wire has been produced yet". That was false when
 it was written and is recorded rather than deleted, for the same reason as the
@@ -228,44 +236,24 @@ recorded at ADR-017 §11 — not new, and not a reason to graduate anything hast
 """
 from datetime import date
 
-from deliveries.vocabulary import (  # noqa: F401  (`live` — kept for the re-arm)
+from deliveries.vocabulary import (  # noqa: F401  (`paused` — kept for the next pause)
     Delivery, Require, pgm, live, paused, monthly, prod, months,
 )
 
-# `live` is imported and unused, deliberately — the mirror of what this comment used to
-# say about `paused`. Re-arming should be a one-word edit to `intent`, not an edit to
-# `intent` AND an import line, and the moment you reach for it is the moment you least
-# want a NameError. Same reasoning as un_fao.py.
+# `paused` is imported and unused, deliberately. Pausing should be a one-word edit to
+# `intent`, not an edit to `intent` AND an import line, and the moment you reach for it
+# is the moment you least want a NameError. Same reasoning as un_fao.py.
 
 DELIVERY = Delivery(               # DECIDES  — change a line, something different happens
     send      = [pgm("chrome_box")],
     frequency = monthly,
     tier      = prod,
-    # DISARMED 2026-10-28. Was `live(since=2026-08-14)` pointing at `rusty_bucket`,
-    # which is FAO's — see the docstring.
-    #
-    # ⚠️ This comment used to say "re-arm only when all three conditions in the
-    # docstring are met". That was stale and it disagreed with the docstring's own
-    # prose: all three bullets are struck through as met, so a reader following the
-    # count and a reader following the prose reached different conclusions. The three
-    # bullets are NOT the gate. **The gate is that the delivery can reach CRAF'd's own
-    # Appwrite project at all** — views-postprocessing#327. Re-arm after that lands,
-    # with a `since` of the day it happens, not this one.
-    intent    = paused(
-        reason=(
-            "VIEWS_POSTPROCESSING_PIN must move 1.4.0 -> 1.5.0 in BOTH postprocessor "
-            "launchers together (views-models#757), and the CRAF'd forecast itself has "
-            "not been produced yet — the 2026-11-12 chrome_box run was voided and the "
-            "models are being re-run. TWO EARLIER REASONS ARE NOW CLOSED and are named "
-            "here rather than deleted, because a reader who saw them needs to know they "
-            "went: views-postprocessing#327 landed 2026-11-27, and views-models#755 "
-            "closed 2026-11-29 — platform_env.sh now carries "
-            "APPWRITE_CRAFD_PUBLISHER_API_KEY beside the datastore key, so the publisher "
-            "credential HAS a home on this side. Also done: views-pipeline-core#562 and "
-            "views-models#647 closed, views-crafdapi#180 closed 2026-11-25."
-        ),
-        since=date(2026, 10, 28),
-    ),
+    # ARMED 2026-12-01 by Simon, for chrome_box_forecasting_20261201_044415 — the clean,
+    # end-to-end run from views-models (phase 1 chrome_crate + phase 2 chrome_box,
+    # FULLY RECONCILED, 1,024 draws), published to the shelf and read back the same day.
+    # Was `paused(since=2026-10-28)`; before that `live(since=2026-08-14)` pointing at
+    # `rusty_bucket`, which is FAO's — see the docstring.
+    intent    = live(since=date(2026, 12, 1)),
 )
 
 REQUIRE = Require(                 # REFUSES  — change a line, a different set is rejected
