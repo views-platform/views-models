@@ -67,6 +67,22 @@ DEFICIENT_PINS = {
         "the first un_crafd delivery on 2026-08-13 and is byte-identical on the un_fao "
         "leg, where it has simply not fired yet"
     ),
+    # Added 2026-12-01 with the move to 1.5.0 (#757), in the spirit of the note above:
+    # a deficiency map that learns only the defect it was born with ages into decoration.
+    #
+    # Deliberately NOT keyed on the project-boundary gap, although that is why the pin
+    # moved. 1.4.0 cannot write into a second Appwrite project, which disables the CRAF'd
+    # delivery entirely — but it is no deficiency for FAO, and this map has no consumer
+    # dimension, so stating it here would make the guard lie about the FAO leg. The reason
+    # below is true of both legs, which is what earns a place in a pin-keyed table.
+    "1.4.0": (
+        "has no empty-payload check in `delivery/draws.py` (no issue number — "
+        "this was measured against the two tags, not read off a tracker), "
+        "so a draws array with zero rows falls through to the draw-degeneracy check, "
+        "where `np.any(...)` over an empty array is False and the payload PASSES. An "
+        "empty delivery that reports success is the C-135 shape, reachable on both legs. "
+        "1.5.0 refuses it at `arr.shape[0] == 0` (verified against both tags 2026-12-01)"
+    ),
 }
 
 _PIN = re.compile(r'^VIEWS_POSTPROCESSING_PIN="([^"]+)"', re.M)

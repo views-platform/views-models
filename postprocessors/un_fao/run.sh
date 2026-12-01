@@ -57,7 +57,41 @@ POSTPROCESSOR_ENV_NAME="views-postprocessing"
 #
 #      Expect a behaviour change: a delivery that previously completed can now STOP. 1.4.0
 #      adds two refusal situations and no new exception types.
-VIEWS_POSTPROCESSING_PIN="1.4.0"
+#
+#   5. Moved to 1.5.0 on 2026-12-01 (#757). **FAO asks for nothing in this move.** It is
+#      made for CRAF'd, which cannot deliver at all below 1.5.0: that tag is the first
+#      build able to write into a second Appwrite project, and 1.4.0's
+#      `crafd/managers/crafd.py` contains zero occurrences of `audience_project_id`
+#      (checked against both tags on 2026-12-01). FAO comes along because both launchers
+#      install into one prefix, and items 3 and 4 above are the record of what happens
+#      when only one of them moves (C-139).
+#
+#      Expect one behaviour change that can STOP a run: `region` is now a mandatory
+#      launch-config key, asserted at `unfao/managers/unfao.py:254` before any store call,
+#      and it must name a coverage this delivery recognises — `{"land_gaul",
+#      "africa_me_legacy"}` at `delivery/coverage.py:67`. `deliveries/un_fao.py:44`
+#      declares `coverage = "land_gaul"`, which is where `config_meta["region"]` derives
+#      from, so the key is satisfied today; verified here rather than taken on trust. A
+#      missing or unrecognised region previously selected "check nothing" on both coverage
+#      gates and reported itself as supported (views-postprocessing register C-113).
+#
+#      ⭐ The change FAO does benefit from, and the reason 1.4.0 is now listed as
+#      deficient in `tests/test_launcher_pin_safety.py`: `delivery/draws.py` at 1.5.0
+#      refuses an EMPTY draws array (`if arr.shape[0] == 0`, their line 111). At 1.4.0
+#      there is no such check and an empty payload falls through to the draw-degeneracy
+#      check, where `np.any(...)` over an empty array is False — so it passes. An empty
+#      delivery that reports success is the C-135 shape this file already carries two
+#      paragraphs about, and it was reachable on this leg.
+#
+#      Two further differences move no number on a healthy run. The minimum sample count
+#      moved from a literal `2` inside `delivery/draws.py` to each product's own `S_MIN`,
+#      and both products still declare 2, so no floor rises today. The `land_gaul` cell
+#      target is unchanged at 64,742 with the same 76-cell exclusion manifest.
+#
+#      Verify this one by what it refuses, as with 1.4.0:
+#
+#        grep -n 'arr.shape\[0\] == 0' <views_postprocessing path>/delivery/draws.py
+VIEWS_POSTPROCESSING_PIN="1.5.0"
 
 script_path=$(dirname "$(realpath "$0")")
 # shellcheck source=../../tools/launcher/postprocessor.sh
