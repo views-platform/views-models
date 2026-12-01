@@ -117,14 +117,13 @@ def get_hp_config():
         #   https://github.com/views-platform/views-hydranet/blob/e3a039f795787a46a42788aa77256f5470a33086/views_hydranet/utils/config_initializer.py#L1183-L1190
         # (Pinned at v0.1.1, the version the roster-configs-load CI job installs. A bare
         # file:line drifts with the other repo; this does not.)
-        'output_distribution': 'truncated_nb',
+        'body': 'nll_softplus_truncated_nb',
         'forecast_composition': 'soft_gate',
         'freeze_recurrent': 'cell',
         # #484 (views-hydranet 0.1.1): a CPU device is a hard stop, not a banner. A fresh install
         # once resolved a torch this machine's driver could not run and a roster model trained
         # for 6 h 46 m on CPU (views-hydranet#377). CPU training is never intended here.
         'require_cuda': True,
-        'reg_activation': 'softplus',
         'body_supervision': 'all',  # all-cell body supervision (ADR-065; supersedes the retired point-mask knob)
 
         'windows_per_lesson': 3,
@@ -148,8 +147,6 @@ def get_hp_config():
         'steps': list(range(1, 37)),
         'time_steps': 36,
 
-        # all-cell body, plain MSE
-        'loss_reg': 'mse',
         # gate calibration
         'loss_class': 'weighted_bce',
         'loss_class_pos_weight': 2.0,

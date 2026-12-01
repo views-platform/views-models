@@ -31,15 +31,16 @@ def get_meta_config():
         # ⛔ THESE THREE ARE MAGNITUDE METRICS AND THEY ARE VOID ON THE `*_sorter` ARM —
         # not weak, void. Under the listwise objective the score is translation-invariant
         # (Bai2023 Prop. 1): it fits ORDER and leaves LEVEL unconstrained, and
-        # `output_distribution: "standard"` then writes that arbitrarily-scaled score out as
+        # its point body (`listwise_softplus_point`) then writes that arbitrarily-scaled score out as
         # if it were a fatality count. So CRPS / QS / MCR / coverage / calibration on a sorter
         # are confident numbers about nothing. Only RANK readouts are valid there — PAI@k,
         # NDCG@k, the AUC-over-cut-point curve, pairwise concordance (views-hydranet's
         # evaluation report battery). A delivery check that flags an implausibly large maximum
         # can also fire on a perfectly healthy sorter, because the scale is free to drift.
         # ⚠️ KEPT IDENTICAL IN BOTH ARMS DELIBERATELY. Stripping them from the sorter alone
-        # would make the pair differ in something other than `loss_reg`, which is the one
-        # invariant #729 rests on. The fix is to ignore them on the sorter, not to remove them.
+        # would make the pair differ in more than `body` and the `loss_reg_y_max` line only the
+        # sorter's body reads (#746) — the invariant #729 rests on. The fix is to ignore them on
+        # the sorter, not to remove them.
         "regression_sample_metrics": ["CRPS", "QS_sample", "MCR_sample"],
         "classification_sample_metrics": ["Brier_cls_sample"],
         "evaluation_profile": "hydranet_ucdp",

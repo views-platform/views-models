@@ -41,7 +41,7 @@ def get_hp_config():
         'output_channels': 1,
         'weight_init': 'xavier_norm',
         # gated forecast (gate x body); all-cell body
-        'output_distribution': 'nb',
+        'body': 'nll_softplus_nb',
         'forecast_composition': 'threshold_gate',
         # #465: 0.5 fired on 3-6x too few cells (views-hydranet M75). Measured calibrated τ for
         # this model was 0.26; set BELOW it on purpose — the platform undershoots fatalities
@@ -52,7 +52,6 @@ def get_hp_config():
         # once resolved a torch this machine's driver could not run and a roster model trained
         # for 6 h 46 m on CPU (views-hydranet#377). CPU training is never intended here.
         'require_cuda': True,
-        'reg_activation': 'softplus',
         'body_supervision': 'all',  # all-cell body supervision (ADR-065; supersedes the retired point-mask knob)
 
         'windows_per_lesson': 3,
@@ -76,8 +75,6 @@ def get_hp_config():
         'steps': list(range(1, 37)),
         'time_steps': 36,
 
-        # all-cell body, plain MSE
-        'loss_reg': 'mse',
         # gate calibration
         'loss_class': 'weighted_bce',
         'loss_class_pos_weight': 2.0,
