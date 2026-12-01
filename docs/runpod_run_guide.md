@@ -720,8 +720,10 @@ Corrected 2026-12-01: the floor is now 84, which admits the 87 GiB class that co
 2026-11-02 run (`mem_floor: 80GB enforced, box reported 87GB`) and refuses 80, 81 and the
 57 GiB class.
 
-⚠️ 81.03 GiB is from ONE completed full run. It is the requirement, not a ceiling — a run with
-more members or more draws has not been measured.
+⚠️ **Updated 2026-12-01:** a second full run (`chrome_box_forecasting_20261201_044415`, same
+members and draws, same 87 GiB class) peaked at **83410 MiB = 81.46 GiB**, 0.5% above the first.
+The floor of 84 still holds, with 2.5 GiB to spare. It is the requirement, not a ceiling — a run
+with more members or more draws has not been measured.
 
 Phase 1's floor of 16 is honest for phase 1 and must not be used to size the box: a cm floor
 against a pgm peak rents a machine that dies after the training is paid for. The config figure,

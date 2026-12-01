@@ -27,7 +27,7 @@ SCRIPT = REPO / "tools" / "podrun" / "pod_run_chrome_box.sh"
 
 #: ⛔ THE MEASURED PEAK, PINNED HERE because the file it came from CANNOT be tracked:
 #: `.gitignore:82` ignores every file named `MANIFEST`, so
-#: `reports/2026-11-02_chrome_box_delivery_record/MANIFEST` exists on the operator's machine
+#: `reports/2026-12-01_chrome_box_delivery_record/MANIFEST` exists on the operator's machine
 #: and nowhere else. CI has no copy, and a first version of this test read it directly and
 #: went red on the runner for that reason.
 #:
@@ -36,18 +36,18 @@ SCRIPT = REPO / "tools" / "podrun" / "pod_run_chrome_box.sh"
 #: see, so nothing could connect it to the floor it contradicted. Pinning the number here is
 #: what puts the measurement inside the repository; it is not a workaround for the test.
 #:
-#: PROVENANCE — the 2026-11-02 run, members + pool + reconcile in ONE invocation, which is
-#: what pod_run_chrome_box.sh does. Its MANIFEST reads:
-#:     PEAK anon:  82973MiB  <- THE REQUIREMENT. Size a box from this and nothing else.
+#: PROVENANCE — the 2026-12-01 run (`chrome_box_forecasting_20261201_044415`), members + pool +
+#: reconcile in ONE invocation, which is what pod_run_chrome_box.sh does. Its MANIFEST reads:
+#:     PEAK anon:  83410MiB  <- THE REQUIREMENT. Size a box from this and nothing else.
 #:     pool:       27G
-#:     mem_floor:  80GB enforced, box reported 87GB
-#: 82973 MiB / 1024 = 81.03 GiB.
+#: 83410 MiB / 1024 = 81.46 GiB. It supersedes the 2026-11-02 run's 82973 MiB (81.03 GiB):
+#: two full runs of the same configuration, 437 MiB (0.5%) apart, and the higher one is kept.
 #:
 #: TO UPDATE: a later full run's MANIFEST supersedes these. Change the two numbers and say
 #: which run they came from — do not widen the assertions instead.
-MEASURED_PEAK_MIB = 82973
+MEASURED_PEAK_MIB = 83410
 MEASURED_POOL_GB = 27
-RUN_THEY_CAME_FROM = "2026-11-02"
+RUN_THEY_CAME_FROM = "2026-12-01"
 
 MIB_PER_GIB = 1024
 
@@ -56,7 +56,7 @@ MIB_PER_GIB = 1024
 MANIFEST = (
     Path(__file__).resolve().parents[1]
     / "reports"
-    / "2026-11-02_chrome_box_delivery_record"
+    / "2026-12-01_chrome_box_delivery_record"
     / "MANIFEST"
 )
 

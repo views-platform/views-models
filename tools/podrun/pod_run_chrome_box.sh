@@ -156,8 +156,10 @@ FRAMES_FLOOR=3.0.0
 # 84 admits the 87 GiB class that completed the 2026-11-02 run (MANIFEST: "mem_floor: 80GB
 # enforced, box reported 87GB"), and refuses 80, 81 and the 57 GiB class.
 #
-# ⚠️ 81.03 GiB is itself from ONE completed full run. Treat it as the requirement, not as a
-# ceiling: a future run with more members or more draws has not been measured.
+# UPDATED 2026-12-01: the second completed full run (chrome_box_forecasting_20261201_044415,
+# same members and draws, on the same 87 GiB class) peaked at 83410 MiB = 81.46 GiB, 0.5% above
+# 2026-11-02. 84 still sits 2.5 GiB above it. Two runs now, not one — but still a requirement,
+# not a ceiling: a run with more members or more draws has not been measured.
 #
 # ⛔ This is NOT phase 1's floor. `pod_run_crafd_chain.sh` sets 16, correctly, because
 # chrome_crate is country-month: 96 MB of pool, ~2.0 MB peak RSS per member, 7 minutes. Using
@@ -321,9 +323,9 @@ fi
 if [ -z "${MEM_GB:-}" ]; then
     note "cannot read a memory limit from either the cgroup or /proc/meminfo"
 elif [ "$MEM_GB" -lt "$MEM_FLOOR_GB" ]; then
-    note "only ${MEM_GB}GB of RAM visible to this container; need >= ${MEM_FLOOR_GB}GB. $ENSEMBLE's FULL run of 2026-11-02 peaked at 82973MiB = 81.03 GiB anon (its own MANIFEST, 'PEAK anon ... THE REQUIREMENT'), so anything at or below 81 dies after ~3h of paid member training. The older >= 68.2 GiB figure is the 2026-10-28 probe, which re-ran only pool and reconcile over already-trained members. Rank machines by RAM first (guide rule 1) and take the 87 GiB class, which is what completed."
+    note "only ${MEM_GB}GB of RAM visible to this container; need >= ${MEM_FLOOR_GB}GB. $ENSEMBLE's FULL run of 2026-12-01 peaked at 83410MiB = 81.46 GiB anon (its own MANIFEST, 'PEAK anon ... THE REQUIREMENT'), so anything at or below 81 dies after ~3h of paid member training. The older >= 68.2 GiB figure is the 2026-10-28 probe, which re-ran only pool and reconcile over already-trained members. Rank machines by RAM first (guide rule 1) and take the 87 GiB class, which is what completed."
 else
-    echo "  RAM visible to this container: ${MEM_GB}GB (floor ${MEM_FLOOR_GB}GB, from the MEASURED 81.03 GiB full-run peak plus headroom)"
+    echo "  RAM visible to this container: ${MEM_GB}GB (floor ${MEM_FLOOR_GB}GB, from the MEASURED 81.46 GiB full-run peak plus headroom)"
 fi
 
 # Disk.
