@@ -33,6 +33,7 @@ So the guard is two-tier:
     without redding CI. Remove the xfail if/when the snapshots are reconciled.
 """
 import ast
+import os
 from pathlib import Path
 
 import pytest
@@ -43,7 +44,48 @@ from tests.live_deadline import (
     deadline,
 )
 
-pytestmark = [pytest.mark.red, pytest.mark.live]
+#: ⛔ THIS FILE QUERIES VIEWSER LIVE, and it is the only thing in the suite that does.
+#:
+#: `_fetch_pair` below calls `Queryset(...).publish().fetch(...)`. There is a standing
+#: instruction in this project that viewser is never queried: it is legacy, it is to be
+#: removed, and the maintainer does not want requests going to it. A bare `pytest` sent one
+#: on 2026-12-01.
+#:
+#: `pytest.mark.live` alone does not prevent that. The marker is declared in `pyproject.toml`
+#: as "tests that touch real external services; skip truthfully offline" — and that is all it
+#: does. **There is no `addopts` deselecting it**, so `live` describes these tests without
+#: gating them, and the only thing that made this file skip was viewser being unreachable.
+#: A marker that depends on the network being broken is not a gate.
+#:
+#: ⚠️ WHY SKIPPING IS NOT A LOSS OF COVERAGE HERE. This oracle compares the un_fao actuals
+#: against the pre-switch viewser queryset, and **its premise has inverted**: views-models#754
+#: records that it now fails because datafactory is MORE correct than viewser (13.41% net).
+#: So the fetch spends a live viewser request to compare the current data against a baseline
+#: already known to be the worse of the two. The file is kept because the comparison is worth
+#: being able to re-run deliberately — the #754 investigation needs exactly this — not because
+#: it should run unasked.
+#:
+#: To run it on purpose:
+#:
+#:     VIEWS_ALLOW_VIEWSER_FETCH=1 pytest tests/test_un_fao_datafactory_equivalence.py
+#:
+#: Scope, deliberately narrow: this gates the ONE file that queries viewser. It does not
+#: change what `live` means or add an `addopts` that would alter what CI collects — that is a
+#: suite-wide decision and belongs in its own change.
+VIEWSER_FETCH_IS_ALLOWED = bool(os.environ.get("VIEWS_ALLOW_VIEWSER_FETCH"))
+
+pytestmark = [
+    pytest.mark.red,
+    pytest.mark.live,
+    pytest.mark.skipif(
+        not VIEWSER_FETCH_IS_ALLOWED,
+        reason=(
+            "queries viewser live, which this project does not do unasked. Set "
+            "VIEWS_ALLOW_VIEWSER_FETCH=1 to run it deliberately. Its premise is also "
+            "inverted — see views-models#754, where datafactory is the more correct side."
+        ),
+    ),
+]
 
 
 #: One fetch serves all three tests — see `_fetch_pair`.
