@@ -41,7 +41,44 @@ POSTPROCESSOR_ENV_NAME="views-postprocessing"
 # byte-identical on this leg and has simply not fired here yet — the same sentence the 1.1.1
 # note above had to write about #268. Leaving un_crafd on 1.1.1 would also downgrade the
 # shared prefix out from under an armed FAO delivery, which is the C-139 path.
-VIEWS_POSTPROCESSING_PIN="1.4.0"
+#
+# Moved to `1.5.0` on 2026-12-01 (#757), and here the shared-prefix argument is the lesser
+# half. 1.5.0 is the FIRST build that can write into a second Appwrite project:
+# `crafd/managers/crafd.py` calls `assert_audience_is_not_the_shelf` with
+# `audience_project_id`, `shelf_project_id` and `audience_credential`, and the same file at
+# 1.4.0 contains ZERO occurrences of `audience_project_id` — checked against both tags on
+# 2026-12-01. CRAF'd was given its own project so that a partner key cannot reach FAO's
+# data, which means on 1.4.0 this launcher cannot deliver to CRAF'd at all: it would write
+# into the old shared project while views-crafdapi reads the new one and goes on serving
+# 503. This is the views-models half of views-postprocessing#327.
+#
+# ⚠️ One behaviour change reaches BOTH legs. `region` is now a mandatory launch-config key,
+# asserted before any store call (`crafd/managers/crafd.py:274`,
+# `unfao/managers/unfao.py:254`), and it must name a coverage this delivery recognises —
+# `{"land_gaul", "africa_me_legacy"}` at `delivery/coverage.py:67`. Both deliveries here
+# already declare `coverage = "land_gaul"` (`deliveries/un_crafd.py:279`,
+# `deliveries/un_fao.py:44`), which is where `config_meta["region"]` derives from, so the
+# key is satisfied today — verified on this side rather than taken on trust. A missing or
+# unrecognised region used to select "check nothing" on both coverage gates and report
+# itself as supported (views-postprocessing register C-113); it now refuses.
+#
+# ⛔ ONE DEFECT SURVIVES IN 1.5.0, and it is an operator hazard rather than a code one. At
+# `crafd/managers/crafd.py:123` the manager re-reads `APPWRITE_CRAFD_PUBLISHER_API_KEY`
+# RAW: the project id it uses is the stripped return value, the credential is not stripped.
+# A key stored with a trailing newline therefore passes every check and enters the auth
+# header unchanged, failing as a 401 AFTER the whole read and transform has run. So place
+# that key with `printf '%s'`, never `echo`. Fixed on views-postprocessing `development`
+# (their #368, commit e710b30) but carried by no tag, so there is nothing to pin yet, and
+# cutting a 1.5.1 is their maintainer's call, not ours.
+#
+# The environment this tag requires, asserted together at `crafd/managers/crafd.py:104`:
+# APPWRITE_ENDPOINT, APPWRITE_DATASTORE_{PROJECT_ID,API_KEY},
+# APPWRITE_CRAFD_{PROJECT_ID,PUBLISHER_API_KEY,BUCKET_ID,BUCKET_NAME,COLLECTION_ID,
+# COLLECTION_NAME} and APPWRITE_METADATA_DATABASE_{ID,NAME}. ⚠️ `APPWRITE_CRAFD_BUCKET_NAME`
+# is emitted nowhere in this repository — `tools/credentials/registry_to_env.py` knows four
+# CRAFD slots, not five. That gap stops a CRAF'd delivery at the assertion, before any
+# upload, and it is not fixed here (#757 is the pin; the missing name is its own issue).
+VIEWS_POSTPROCESSING_PIN="1.5.0"
 
 script_path=$(dirname "$(realpath "$0")")
 # shellcheck source=../../tools/launcher/postprocessor.sh
