@@ -63,6 +63,26 @@ it was written and is recorded rather than deleted, for the same reason as the
 retraction above: a decision file that says an event never happened is how nobody
 retracts what was already shipped.**
 
+🔴 **NEITHER OF THE TWO WIRES BELOW IS A DELIVERABLE, A FALLBACK OR A STOPGAP.** Recorded
+here on 2026-11-30, because the paragraph below reads like an asset register and a reader
+in a hurry would reach for one. Simon's decision, relayed by the views-crafdapi session the
+same day: **the first CRAF'd delivery must come from a completely clean run, end to end,
+started from views-models**, so that a problem can be traced to the pipeline rather than to
+one old folder. He had already confirmed on 2026-11-29 that the 2026-11-12 `chrome_box` run
+was **voided** and a new run is needed.
+
+So both wires exist as **evidence that reconciliation works** and as the input crafdapi
+measured 1,024 draws against — nothing more. ⚠️ The 2026-11-12 bullet below still describes
+its run as the one views-crafdapi's launch ready list "names for delivery". That ready-list
+entry (A4) is stale for the same reason: the run it names is the voided one.
+
+⚠️ **And the hold on the 2026-11-02 folder has been LIFTED** (views-crafdapi session,
+2026-11-30). `HOLD_DO_NOT_DELETE.md` says to lift it "when that session confirms the real
+CRAF'd upload is verified" — a condition that will never be met, because that folder is not
+the delivery and will not become one. **3.1 GB, 111 files, nothing git-tracked.** Deleting
+it is Simon's call, not this file's and not a peer session's; it is recorded here so the
+next reader does not re-derive the hold's status from a note whose condition is void.
+
 Two reconciled wires exist, both verified on disk 2026-11-25:
 
   - **2026-11-02** — `data/generated/wire_contract/chrome_box_forecasting_20261102_112346/`,
@@ -126,9 +146,27 @@ FAO path, which needs neither floor.
     cm *model* partner (as opposed to an ensemble) writes per-target parquets, and the
     unfiltered `paths[0]` read the alphabetically-last target, failing with a missing
     `pred_<target>` column. So a cm partner of either shape was broken, differently.
-  - views-crafdapi#180 — whether a 1,024-draw month serves inside their container is
-    their own open gate. ⛔ **There are TWO limits and this paragraph used to name only
-    the lower one**, which made the gate sound nearly closed when it is not started:
+  - views-crafdapi#180 — ✅ **CLOSED 2026-11-25, and it closed with the words "crafdapi no
+    longer blocks arming the CRAF'd delivery."** The paragraph below is kept because it was
+    the live reasoning for four weeks and a reader who met it needs to know how it ended,
+    but **every "not started" and "nobody has measured it" in it is now false.**
+
+    What they measured, on the real reconciled wire
+    `chrome_box_forecasting_20261102_112346` — 108 shards, 64,742 cells, **1,024 draws**:
+    preflight SERVABLE with all ten gates passing; peak anonymous memory **7.20 GiB** on
+    the branch and **7.76 GiB** on deployed v0.7.0; `memory.events` max and oom both
+    **0**; and **348 served draw vectors of 1,024 compared against delivered, 0
+    mismatched, worst absolute difference 0.0**. So 1,024 draws fits, and the "if it
+    scales with the draw count it does not fit" branch below resolved the good way.
+
+    ⚠️ **And the 9 GB figure the paragraph turns on is itself stale.** Since 2026-11-25
+    crafdapi runs on a **dedicated 32 GB server under a 24 GB cap** (their #182, closed
+    2026-11-27), not the 9 GB box. Relayed from the views-postprocessing session and
+    confirmed here only as far as both issues' state and close dates; the memory figures
+    above are **their** measurement, not one taken in this seat.
+
+    ⛔ **There are TWO limits and this paragraph used to name only the lower one**, which
+    made the gate sound nearly closed when it had not started:
 
       * **4 GiB — the per-month assembly guard** (`dataset_service.py:49`,
         `_DEFAULT_MAX_ASSEMBLED_BYTES`). A month at 1,024 draws is ~0.80 GB raw, ~2.4 GiB
@@ -138,11 +176,21 @@ FAO path, which needs neither floor.
         the per-month guard says nothing about staying under this, and **this is what
         #180 exists to measure.**
 
-    ⚠️ The honest state, from the crafdapi session 2026-11-02: **their gate, NOT STARTED,
-    no ETA**, and the risk is unexplained rather than small — their last cold load peaked
-    at **7.3 GB with 128 draws**, and the per-month design does not account for whatever
-    holds that memory. If it scales with the draw count, 1,024 draws does not fit in 9 GB.
-    If it does not, it does. Nobody has measured it.
+    📌 **HISTORY — this was the state on 2026-11-02 and it is no longer true.** Kept
+    verbatim rather than deleted, because the question it poses is the one #180 answered
+    and the answer is only meaningful beside it. The ⚠️ it used to carry was removed: a
+    marker asserting a current risk is worse than stale prose, since a reader who skims
+    markers would act on it.
+
+    > The honest state, from the crafdapi session 2026-11-02: **their gate, NOT STARTED,
+    > no ETA**, and the risk is unexplained rather than small — their last cold load peaked
+    > at **7.3 GB with 128 draws**, and the per-month design does not account for whatever
+    > holds that memory. If it scales with the draw count, 1,024 draws does not fit in 9 GB.
+    > If it does not, it does. Nobody has measured it.
+
+    ⭐ It did not scale. **7.20 GiB at 1,024 draws** against 7.3 GB at 128 — so whatever
+    holds that memory is not the draw count, which is the one outcome this paragraph
+    treated as a coin flip.
 
     ⇒ **This does NOT gate producing the forecast or building the wire.** It gates
     `intent = live(...)`. Their own guidance is to run in parallel, and the one artefact
