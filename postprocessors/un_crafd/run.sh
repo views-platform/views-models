@@ -74,10 +74,30 @@ POSTPROCESSOR_ENV_NAME="views-postprocessing"
 # The environment this tag requires, asserted together at `crafd/managers/crafd.py:104`:
 # APPWRITE_ENDPOINT, APPWRITE_DATASTORE_{PROJECT_ID,API_KEY},
 # APPWRITE_CRAFD_{PROJECT_ID,PUBLISHER_API_KEY,BUCKET_ID,BUCKET_NAME,COLLECTION_ID,
-# COLLECTION_NAME} and APPWRITE_METADATA_DATABASE_{ID,NAME}. ⚠️ `APPWRITE_CRAFD_BUCKET_NAME`
-# is emitted nowhere in this repository — `tools/credentials/registry_to_env.py` knows four
-# CRAFD slots, not five. That gap stops a CRAF'd delivery at the assertion, before any
-# upload, and it is not fixed here (#757 is the pin; the missing name is its own issue).
+# COLLECTION_NAME} and APPWRITE_METADATA_DATABASE_{ID,NAME}.
+#
+# ⭐ ALL FIVE `APPWRITE_CRAFD_*` COORDINATES ALREADY RESOLVE. Do not go looking for a
+# missing one, and do not ask the operator for it. `tools/credentials/registry_to_env.py`
+# emits EVERY `[connection.*]` and `[target.*]` row in views-appwrite's
+# `docs/ADRs/platform/coordinate_registry.toml` generically, by iterating the registry —
+# so no coordinate name appears in this repository's source at all, and a `git grep` for
+# one finds nothing whether it works or not. Run the reader instead:
+#
+#   python tools/credentials/registry_to_env.py <path-to>/coordinate_registry.toml \
+#     | grep -E '^APPWRITE_CRAFD' | sed -E 's/=.*/= <value present>/'
+#
+# Measured 2026-12-01: PROJECT_ID, BUCKET_ID, BUCKET_NAME, COLLECTION_ID and
+# COLLECTION_NAME all carry values. ⚠️ An earlier version of THIS comment claimed
+# `APPWRITE_CRAFD_BUCKET_NAME` was "emitted nowhere in this repository" and called it a gap
+# that would stop a delivery. That was a `git grep` for the literal name mistaken for a
+# measurement of the environment, and it was wrong. The registry has carried the row since
+# v1.4.0 (2026-08-02), value "CRAFD Bucket". Corrected rather than deleted, because asking
+# the operator to supply something the registry already provides is a cost this platform
+# has now paid more than once.
+#
+# Only the SECRET half needs a human: `APPWRITE_CRAFD_PUBLISHER_API_KEY` is a key, not a
+# coordinate, so it is carried by `platform_env.sh`'s optional-secret list (#755) and
+# placed by the operator — with `printf '%s'`, per the paragraph above.
 VIEWS_POSTPROCESSING_PIN="1.5.0"
 
 script_path=$(dirname "$(realpath "$0")")
