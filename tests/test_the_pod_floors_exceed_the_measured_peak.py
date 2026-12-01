@@ -25,11 +25,40 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[1]
 SCRIPT = REPO / "tools" / "podrun" / "pod_run_chrome_box.sh"
 
-#: The MANIFEST of the 2026-11-02 run, the only completed full run of this script. Kept under
-#: reports/ as the delivery record, which is why it can be read rather than recalled.
-MANIFEST = REPO / "reports" / "2026-11-02_chrome_box_delivery_record" / "MANIFEST"
+#: ⛔ THE MEASURED PEAK, PINNED HERE because the file it came from CANNOT be tracked:
+#: `.gitignore:82` ignores every file named `MANIFEST`, so
+#: `reports/2026-11-02_chrome_box_delivery_record/MANIFEST` exists on the operator's machine
+#: and nowhere else. CI has no copy, and a first version of this test read it directly and
+#: went red on the runner for that reason.
+#:
+#: ⚠️ That gitignore line is also the ROOT of the bug this test exists for. The measurement
+#: that invalidated the old 80 GiB floor sat in a file the repository is configured not to
+#: see, so nothing could connect it to the floor it contradicted. Pinning the number here is
+#: what puts the measurement inside the repository; it is not a workaround for the test.
+#:
+#: PROVENANCE — the 2026-11-02 run, members + pool + reconcile in ONE invocation, which is
+#: what pod_run_chrome_box.sh does. Its MANIFEST reads:
+#:     PEAK anon:  82973MiB  <- THE REQUIREMENT. Size a box from this and nothing else.
+#:     pool:       27G
+#:     mem_floor:  80GB enforced, box reported 87GB
+#: 82973 MiB / 1024 = 81.03 GiB.
+#:
+#: TO UPDATE: a later full run's MANIFEST supersedes these. Change the two numbers and say
+#: which run they came from — do not widen the assertions instead.
+MEASURED_PEAK_MIB = 82973
+MEASURED_POOL_GB = 27
+RUN_THEY_CAME_FROM = "2026-11-02"
 
 MIB_PER_GIB = 1024
+
+#: Read as a cross-check WHERE IT EXISTS — the operator's machine — and skipped where it does
+#: not, which is everywhere else. It can never be the only source; see above.
+MANIFEST = (
+    Path(__file__).resolve().parents[1]
+    / "reports"
+    / "2026-11-02_chrome_box_delivery_record"
+    / "MANIFEST"
+)
 
 
 def _floor(name: str) -> int:
@@ -39,17 +68,34 @@ def _floor(name: str) -> int:
 
 
 def _measured_peak_gib() -> float:
-    assert MANIFEST.is_file(), (
-        f"{MANIFEST} is missing. ⛔ Absence is not a pass (ADR-025): without the delivery "
-        f"record there is no measurement to hold the floor against, and this test would "
-        f"silently stop checking. Restore it or repoint this test at the newest full run."
+    return MEASURED_PEAK_MIB / MIB_PER_GIB
+
+
+def test_the_pinned_peak_still_matches_the_manifest_where_the_manifest_exists() -> None:
+    """On the operator's machine the MANIFEST is present, so the pinned number is checked
+    against it rather than trusted. On CI it is absent and this is the only test that notices.
+
+    ⚠️ This is a cross-check, NOT the source. A test that required the file would be red on
+    every machine but one, and a guard that cannot run where it matters is not a guard.
+    """
+    if not MANIFEST.is_file():
+        import pytest
+
+        pytest.skip(
+            f"{MANIFEST.name} is gitignored (.gitignore:82) and absent here — the pinned "
+            f"figure from the {RUN_THEY_CAME_FROM} run is the source, and the assertions "
+            f"below do not depend on this file"
+        )
+    text = MANIFEST.read_text()
+    peak = re.search(r"^PEAK anon:\s*(\d+)MiB", text, re.M)
+    pool = re.search(r"^pool:\s*(\d+)G", text, re.M)
+    assert peak and int(peak.group(1)) == MEASURED_PEAK_MIB, (
+        f"the MANIFEST's PEAK anon no longer matches the pinned {MEASURED_PEAK_MIB} MiB. If a "
+        f"newer run produced it, update MEASURED_PEAK_MIB and RUN_THEY_CAME_FROM together."
     )
-    match = re.search(r"^PEAK anon:\s*(\d+)MiB", MANIFEST.read_text(), re.M)
-    assert match, (
-        "the MANIFEST carries no `PEAK anon:` line, so the figure the floor must exceed "
-        "cannot be read. It is the line the run itself labels THE REQUIREMENT."
+    assert pool and int(pool.group(1)) == MEASURED_POOL_GB, (
+        f"the MANIFEST's pool size no longer matches the pinned {MEASURED_POOL_GB} G."
     )
-    return int(match.group(1)) / MIB_PER_GIB
 
 
 def test_the_memory_floor_is_strictly_above_the_measured_peak() -> None:
@@ -89,9 +135,7 @@ def test_the_disk_floor_covers_the_pool_and_its_delivered_copy() -> None:
     """The pool is written once and copied once for retrieval, so the floor must hold both.
     `pool: 27G` is the measured on-disk size; parquet compression bought nothing against the
     26.7 GiB raw arithmetic."""
-    match = re.search(r"^pool:\s*(\d+)G", MANIFEST.read_text(), re.M)
-    assert match, "the MANIFEST carries no `pool:` line to size the disk floor against"
-    pool_gb = int(match.group(1))
+    pool_gb = MEASURED_POOL_GB
     floor = _floor("DISK_FLOOR_GB")
     assert floor >= 2 * pool_gb, (
         f"DISK_FLOOR_GB={floor} does not cover the pool ({pool_gb} G) plus its deliver/ copy "
