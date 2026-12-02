@@ -48,8 +48,32 @@ from tests.test_roster_conformance import (
 #: launched on rented hardware — and it is additionally the case that a replicate failing to
 #: load wastes a pod whose only purpose is to measure variance, so the loss is the estimate
 #: and not just the provisioning time (views-models#565).
+#: The ranking-objective pair (views-models#729): five `*_counter` controls and five `*_sorter`
+#: arms, seeds 42-46. Declared here and not in `EXPERIMENT_ARMS`, whose value pins they do not
+#: fit (whether they should is still open, #729). Until views-models#746 they were in no list,
+#: so no test built them, and all five counters were unloadable unnoticed: they carried a
+#: `loss_reg_y_max` their body does not read, which views-hydranet refuses.
+RANKING_PAIR = tuple(
+    f"{seed_name}_{arm}"
+    for seed_name in ("calm", "keen", "mellow", "nimble", "quiet")
+    for arm in ("counter", "sorter")
+)
+
+#: The NB control seed families, `*_lander` and `*_orbiter`, six seed names each. They are the
+#: comparator for the HydraNet experiments (views-models#729 lists them as such), and they too
+#: were in no list until views-models#746, found by `test_every_hydranet_in_the_repository_is_tracked`.
+NB_CONTROL_SEEDS = tuple(
+    f"{seed_name}_{family}"
+    for seed_name in ("calm", "keen", "mellow", "nimble", "quiet", "rapid")
+    for family in ("lander", "orbiter")
+)
+
 TRACKED_MODELS = (
-    list(ROSTER_MODELS) + list(EXPERIMENT_ARMS) + list(SEED_REPLICATES)
+    list(ROSTER_MODELS)
+    + list(EXPERIMENT_ARMS)
+    + list(SEED_REPLICATES)
+    + list(RANKING_PAIR)
+    + list(NB_CONTROL_SEEDS)
 )
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -159,7 +183,10 @@ def test_every_category_of_tracked_config_is_in_scope(func):
     So this asserts on the collected scope, for every test in this file that has one, and
     compares it against the three source-of-truth declarations read independently.
     """
-    declared = set(ROSTER_MODELS) | set(EXPERIMENT_ARMS) | set(SEED_REPLICATES)
+    declared = (
+        set(ROSTER_MODELS) | set(EXPERIMENT_ARMS) | set(SEED_REPLICATES) | set(RANKING_PAIR)
+        | set(NB_CONTROL_SEEDS)
+    )
     scope = _parametrized_scope(func)
     assert scope == declared, (
         f"{func.__name__} runs over {sorted(scope)}, but the tracked configs are "
@@ -172,4 +199,31 @@ def test_every_category_of_tracked_config_is_in_scope(func):
         "EXPERIMENT_ARMS is empty, so this file is covering the roster only. If the last arm "
         "was genuinely retired, delete this assertion deliberately rather than letting the "
         "next arm arrive unconstructed."
+    )
+
+
+def _every_hydranet_in_the_repository() -> set[str]:
+    """Read from the model folders, not from any list in this file or its imports."""
+    return {
+        path.parts[-3]
+        for path in MODELS_DIR.glob("*/configs/config_meta.py")
+        if '"algorithm": "HydraNet"' in path.read_text(encoding="utf-8")
+    }
+
+
+def test_every_hydranet_in_the_repository_is_tracked():
+    """The gap the guard above cannot see: a HydraNet folder that is in NO declaration.
+
+    `test_every_category_of_tracked_config_is_in_scope` compares the collected scope with the
+    declarations, so a model missing from every declaration is missing from both sides and the
+    guard stays green. That is how the ten views-models#729 models went unbuilt from
+    2026-11-22 to 2026-12-01 while all five counters could not load. This compares against
+    the folders themselves.
+    """
+    found = _every_hydranet_in_the_repository()
+    assert len(found) >= 30, f"only {len(found)} HydraNet folders found; the discovery is broken"
+    untracked = found - set(TRACKED_MODELS)
+    assert not untracked, (
+        f"these HydraNet models are in no declaration, so no test constructs their config: "
+        f"{sorted(untracked)}. Add each to the list it belongs to."
     )

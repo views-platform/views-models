@@ -51,7 +51,7 @@ ENSEMBLES_DIR = REPO_ROOT / "ensembles"
 
 pytestmark = [pytest.mark.green]
 
-# --- The roster: model -> (output_distribution, forecast_composition,
+# --- The roster: model -> (body, forecast_composition,
 #     gate_threshold, seed). gate_threshold is None for soft_gate. ---
 # REVISED 2026-09-07 for the pre-deployment validation run (views-hydranet #324,
 # reports/2026-09-06_ensemble_roster_dossier/04_run_plan.md). Chosen from a 20-arm emit over the
@@ -71,14 +71,14 @@ pytestmark = [pytest.mark.green]
 # What is NOT evidenced and is assumed: the 5/3 family split, the specific seeds, and that eight
 # distinct trainings beat fewer models carrying more compositions.
 ROSTER = {
-    "purple_alien":    ("mixture_nb", "soft_gate", None, 44),
-    "pink_pirate":     ("mixture_nb", "soft_gate", None, 42),
-    "blue_stranger":   ("mixture_nb", "soft_gate", None, 43),
-    "bold_comet":      ("mixture_nb", "threshold_gate", 0.14, 45),
-    "blazing_meteor":  ("mixture_nb", "threshold_gate", 0.16, 46),
-    "heavy_freighter": ("nb", "soft_gate", None, 47),
-    "bright_starship": ("nb", "soft_gate", None, 43),
-    "violet_visitor":  ("nb", "threshold_gate", 0.20, 42),
+    "purple_alien":    ("nll_softplus_mixture_nb", "soft_gate", None, 44),
+    "pink_pirate":     ("nll_softplus_mixture_nb", "soft_gate", None, 42),
+    "blue_stranger":   ("nll_softplus_mixture_nb", "soft_gate", None, 43),
+    "bold_comet":      ("nll_softplus_mixture_nb", "threshold_gate", 0.14, 45),
+    "blazing_meteor":  ("nll_softplus_mixture_nb", "threshold_gate", 0.16, 46),
+    "heavy_freighter": ("nll_softplus_nb", "soft_gate", None, 47),
+    "bright_starship": ("nll_softplus_nb", "soft_gate", None, 43),
+    "violet_visitor":  ("nll_softplus_nb", "threshold_gate", 0.20, 42),
 }
 ROSTER_MODELS = list(ROSTER)
 
@@ -116,7 +116,7 @@ PINNED_MODELS = [m for m in ROSTER_MODELS if m not in EXPERIMENTS_IN_PROGRESS]
 #     differ from its control, and a config edit that quietly moved one of them would make
 #     the comparison measure something else while every test stayed green.
 #
-#     arm -> (control, (output_distribution, forecast_composition, gate_threshold, seed))
+#     arm -> (control, (body, forecast_composition, gate_threshold, seed))
 #     gate_threshold is None where the composition is soft_gate.
 EXPERIMENT_ARMS = {
     # views-hydranet#396. Occurrence moves from the body to the gate: a zero-truncated body
@@ -124,7 +124,7 @@ EXPERIMENT_ARMS = {
     # gate. The control is NOT a second training run — it is the 2026-10-12 violet_visitor
     # vehicle (calibration_model_20261012_033112.pt, sha256 4acbf4d3c2b457b0...), which is
     # why every non-composition value has to stay identical.
-    "amber_kestrel": ("violet_visitor", ("truncated_nb", "soft_gate", None, 42)),
+    "amber_kestrel": ("violet_visitor", ("nll_softplus_truncated_nb", "soft_gate", None, 42)),
     # views-hydranet reports/2026-10-16_pos_weight_prereg.md. The gate's objective, not its
     # composition: `weighted_bce` at pos_weight 2.0 has its optimum at s* = wp/(1 + (w-1)p),
     # so the loss asks the gate to overstate occurrence by ~2x — improper by Gneiting &
@@ -135,7 +135,7 @@ EXPERIMENT_ARMS = {
     # be retrained (C-317), so a second free key there would have spent the composition
     # contrast permanently. The declared composition values below are amber_kestrel's,
     # inherited unchanged — they are what this arm must NOT vary.
-    "copper_kestrel": ("amber_kestrel", ("truncated_nb", "soft_gate", None, 42)),
+    "copper_kestrel": ("amber_kestrel", ("nll_softplus_truncated_nb", "soft_gate", None, 42)),
     # views-models#565 / #568, pre-registered in views-hydranet
     # reports/2026-10-18_weight_decay_arms_prereg.md §3. The two zero-weight-decay
     # interventions. Each varies `weight_decay` 0.1 -> 0.0 and NOTHING else.
@@ -149,8 +149,8 @@ EXPERIMENT_ARMS = {
     # ⚠️ So an arm's control here is a SEED REPLICATE, which is deliberate and is why
     # `test_every_declared_control_is_itself_a_declared_model` forbids a replicate-of-a-
     # replicate but explicitly permits an arm-of-a-replicate.
-    "indigo_kestrel": ("silver_kestrel", ("truncated_nb", "soft_gate", None, 42)),
-    "russet_kestrel": ("bronze_kestrel", ("truncated_nb", "soft_gate", None, 43)),
+    "indigo_kestrel": ("silver_kestrel", ("nll_softplus_truncated_nb", "soft_gate", None, 42)),
+    "russet_kestrel": ("bronze_kestrel", ("nll_softplus_truncated_nb", "soft_gate", None, 43)),
 }
 
 # --- Seed replicates: the SAME config as their control, re-run to measure how much this
@@ -217,9 +217,9 @@ _ARM_KEY_MUST_BE_ABSENT = object()
 ARM_FREE_KEYS = {
     # views-hydranet#396: the composition triple, and nothing else.
     "amber_kestrel": frozenset(
-        {"output_distribution", "forecast_composition", "gate_threshold"}
+        {"body", "forecast_composition", "gate_threshold"}
     ),
-    # The pos_weight arm varies exactly one value. `output_distribution` and
+    # The pos_weight arm varies exactly one value. `body` and
     # `forecast_composition` are NOT free here — they are inherited from the control and
     # must match it.
     "copper_kestrel": frozenset({"loss_class_pos_weight"}),
@@ -232,7 +232,7 @@ ARM_FREE_KEYS = {
 #: this says WHAT it must become, and without it the arm's whole identity is unpinned.
 #:
 #: ⛔ Found by mutation on #568. `EXPERIMENT_ARMS`' declared tuple pins four properties —
-#: `(output_distribution, forecast_composition, gate_threshold, seed)` — and that shape was
+#: `(body, forecast_composition, gate_threshold, seed)` — and that shape was
 #: chosen for the FIRST arm, whose variable was the composition triple. Every arm since
 #: varies something outside the tuple, so its variable's value was pinned by nothing:
 #:
@@ -251,7 +251,7 @@ ARM_FREE_KEYS = {
 #: successful experiment on a question nobody asked, reported as the answer to one they did.
 ARM_FREE_VALUES: dict[str, dict[str, object]] = {
     "amber_kestrel": {
-        "output_distribution": "truncated_nb",
+        "body": "nll_softplus_truncated_nb",
         "forecast_composition": "soft_gate",
         "gate_threshold": _ARM_KEY_MUST_BE_ABSENT,
     },
@@ -336,8 +336,6 @@ ARM_FREE_META_KEYS = {"name"}
 #     total_lessons is a RUN-TIME budget (160 during the window-constrained smoke runs, now
 #     300 -- 160 was not converged) and is deliberately NOT pinned. ---
 FOUNDATION = {
-    "loss_reg": "mse",
-    "reg_activation": "softplus",
     "body_supervision": "all",
     "loss_class": "weighted_bce",
     "loss_class_pos_weight": 2.0,
@@ -438,10 +436,10 @@ class TestRosterFamilyConformance:
 
     @pytest.mark.parametrize("model_name", PINNED_MODELS)
     def test_family_and_composition(self, model_name):
-        distribution, composition, _threshold, _seed = ROSTER[model_name]
+        body, composition, _threshold, _seed = ROSTER[model_name]
         hp = _load_hp(model_name)
-        assert hp["output_distribution"] == distribution, (
-            f"{model_name}: output_distribution {hp['output_distribution']!r} != roster {distribution!r}"
+        assert hp["body"] == body, (
+            f"{model_name}: body {hp['body']!r} != roster {body!r}"
         )
         assert hp["forecast_composition"] == composition, (
             f"{model_name}: forecast_composition {hp['forecast_composition']!r} != roster {composition!r}"
@@ -498,11 +496,11 @@ class TestSharedV2Foundation:
 
     @pytest.mark.parametrize("model_name", PINNED_MODELS)
     def test_no_tobit_sigma(self, model_name):
-        """The roster is mse, not tobit — no leftover tobit-only loss_reg_sigma."""
+        """No leftover tobit-only loss_reg_sigma. The loss itself is now part of `body`, which
+        ROSTER pins (views-models#746)."""
         hp = _load_hp(model_name)
-        assert hp["loss_reg"] == "mse"
         assert "loss_reg_sigma" not in hp, (
-            f"{model_name}: carries loss_reg_sigma but loss_reg is mse (tobit-only knob)"
+            f"{model_name}: carries loss_reg_sigma, a tobit-only knob no roster body reads"
         )
 
 
@@ -934,10 +932,10 @@ class TestExperimentArmConformance:
 
     @pytest.mark.parametrize("arm", sorted(EXPERIMENT_ARMS))
     def test_the_arm_is_its_declared_values(self, arm):
-        _control, (distribution, composition, threshold, seed) = EXPERIMENT_ARMS[arm]
+        _control, (body, composition, threshold, seed) = EXPERIMENT_ARMS[arm]
         hp = _load_hp(arm)
-        assert hp["output_distribution"] == distribution, (
-            f"{arm}: output_distribution {hp['output_distribution']!r} != declared {distribution!r}"
+        assert hp["body"] == body, (
+            f"{arm}: body {hp['body']!r} != declared {body!r}"
         )
         assert hp["forecast_composition"] == composition, (
             f"{arm}: forecast_composition {hp['forecast_composition']!r} != declared {composition!r}"
@@ -1003,7 +1001,7 @@ class TestExperimentArmConformance:
         """
         assert ARM_FREE_KEYS == {
             "amber_kestrel": frozenset(
-                {"output_distribution", "forecast_composition", "gate_threshold"}
+                {"body", "forecast_composition", "gate_threshold"}
             ),
             "copper_kestrel": frozenset({"loss_class_pos_weight"}),
             "indigo_kestrel": frozenset({"weight_decay"}),
@@ -1311,7 +1309,7 @@ class TestExperimentArmConformance:
             )
 
         # Where the two declarations overlap, they must agree.
-        _TUPLE_KEYS = ("output_distribution", "forecast_composition", "gate_threshold")
+        _TUPLE_KEYS = ("body", "forecast_composition", "gate_threshold")
         for arm, (_control, declared) in sorted(EXPERIMENT_ARMS.items()):
             for key, tuple_value in zip(_TUPLE_KEYS, declared[:3]):
                 if key not in ARM_FREE_VALUES[arm]:
@@ -1353,10 +1351,10 @@ class TestExperimentArmConformance:
         edit to this literal rather than a side effect.
         """
         assert EXPERIMENT_ARMS == {
-            "amber_kestrel": ("violet_visitor", ("truncated_nb", "soft_gate", None, 42)),
-            "copper_kestrel": ("amber_kestrel", ("truncated_nb", "soft_gate", None, 42)),
-            "indigo_kestrel": ("silver_kestrel", ("truncated_nb", "soft_gate", None, 42)),
-            "russet_kestrel": ("bronze_kestrel", ("truncated_nb", "soft_gate", None, 43)),
+            "amber_kestrel": ("violet_visitor", ("nll_softplus_truncated_nb", "soft_gate", None, 42)),
+            "copper_kestrel": ("amber_kestrel", ("nll_softplus_truncated_nb", "soft_gate", None, 42)),
+            "indigo_kestrel": ("silver_kestrel", ("nll_softplus_truncated_nb", "soft_gate", None, 42)),
+            "russet_kestrel": ("bronze_kestrel", ("nll_softplus_truncated_nb", "soft_gate", None, 43)),
         }, (
             f"EXPERIMENT_ARMS changed: {EXPERIMENT_ARMS}. An arm's CONTROL is the comparison "
             f"the whole experiment rests on — re-pointing it silently changes what the arm "

@@ -670,18 +670,13 @@ def test_a_package_is_declared_the_same_way_everywhere():
                               "(tight_canvas, tight_sailcloth): 1.6.0 is the first release "
                               "with NeighbourhoodConflictology",
         },
-        #: ⛔ ALSO A CAPABILITY FLOOR. 0.1.10 is the first release carrying the
-        #: `listwise_level` loss family and the `loss_reg_y_max` field (views-hydranet #578,
-        #: PRs #593/#594). On 0.1.8 a `*_sorter` config names a loss the registry cannot build.
-        #: ⚠️ The floor is on BOTH arms of each pair, not only the five sorters that need it.
-        #: A matched pair must differ in `loss_reg` and in nothing else — including what it
-        #: installs — or the installed library is a second difference and the comparison no
-        #: longer attributes a gap to the objective alone. That is deliberate, not an oversight.
+        #: ⛔ ALSO A CAPABILITY FLOOR. 0.1.11 is the first release with the single `body`
+        #: setting (views-hydranet #633, ADR-081) that every HydraNet config here now writes;
+        #: 0.1.10 refuses it. One floor for all 37 since views-models#746, so the two arms of the
+        #: #729 ranking pair also install the same code, as a matched pair must.
         "views-hydranet": {
-            "<0.2.0,>=0.1.8":  "the 27 pre-existing HydraNet sources",
-            "<0.2.0,>=0.1.10": "the ten views-models#729 ranking-objective arms "
-                               "({calm,keen,mellow,nimble,quiet}_{counter,sorter}): 0.1.10 is "
-                               "the first release that has the listwise_level loss family",
+            "<0.2.0,>=0.1.11": "all 37 HydraNet sources: 0.1.11 is the first release that "
+                               "reads the `body` setting (views-models#746)",
         },
     }
 

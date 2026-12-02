@@ -41,7 +41,7 @@ def get_hp_config():
         'output_channels': 1,
         'weight_init': 'xavier_norm',
         # gated forecast (gate x body); all-cell body
-        'output_distribution': 'standard',
+        'body': 'mse_softplus_point',
         'forecast_composition': 'self_zeroed',
         # #465: 0.5 fired on 3-6x too few cells (views-hydranet M75). Measured calibrated τ for
         # this model was 0.26; set BELOW it on purpose — the platform undershoots fatalities
@@ -52,7 +52,6 @@ def get_hp_config():
         # once resolved a torch this machine's driver could not run and a roster model trained
         # for 6 h 46 m on CPU (views-hydranet#377). CPU training is never intended here.
         'require_cuda': True,
-        'reg_activation': 'softplus',
         'body_supervision': 'all',  # all-cell body supervision (ADR-065; supersedes the retired point-mask knob)
 
         'windows_per_lesson': 3,
@@ -76,16 +75,6 @@ def get_hp_config():
         'steps': list(range(1, 37)),
         'time_steps': 36,
 
-        # all-cell body, plain MSE
-        'loss_reg': 'mse',
-        # ⛔ REQUIRED by the listwise objective and set in BOTH arms, so it cannot
-        # explain a gap between them. 262143.0, not the 178459.0 of #723: level_max is
-        # bit_length(ceil(y_max)), so every value in [131072, 262143] gives the identical
-        # level set 0..18 — and `dyadic_levels` RAISES on a count above 2^level_max - 1
-        # rather than degrading, so an under-declared y_max crashes mid-training after the
-        # pod is paid for. The 178459 came off a CACHED 2026-11-03 pull which the
-        # 2026-11-12 store rebuild made stale; 262143 is 47% headroom on a fresh pull.
-        'loss_reg_y_max': 262143.0,
         # gate calibration
         'loss_class': 'weighted_bce',
         'loss_class_pos_weight': 2.0,

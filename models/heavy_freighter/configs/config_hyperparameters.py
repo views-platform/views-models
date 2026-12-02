@@ -150,7 +150,6 @@ def get_hp_config():
                  35,
                  36],
     'time_steps': 36,
-    'loss_reg': 'mse',
     'loss_class': 'weighted_bce',
     'loss_class_alpha': 0.75,
     'loss_class_gamma': 1.5,
@@ -186,7 +185,7 @@ def get_hp_config():
     # pod_run_model.sh honours PODRUN_ROOT, and its off-pod leg was cwd-relative. The six
     # kestrel configs still carrying the original are deliberately untouched (#604).
     'trajectory_log_path': _trajectory_log_path(),
-    'output_distribution': 'nb',
+    'body': 'nll_softplus_nb',
     'forecast_composition': 'soft_gate',
     'freeze_multitask_balancer': True,
     'freeze_recurrent': 'cell',
@@ -195,7 +194,6 @@ def get_hp_config():
     # for 6 h 46 m on CPU (views-hydranet#377). CPU training is never intended here.
     'require_cuda': True,
     'n_head_samples': 4,
-    'reg_activation': 'softplus',
     'body_supervision': 'all',
     # C-259 / #295: scheduled sampling is ACTIVE here (ss_schedule='linear',
     # ss_epsilon_max=0.5), and ss_feedback defaults to 'mean' — which contradicts

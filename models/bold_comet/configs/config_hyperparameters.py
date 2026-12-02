@@ -81,7 +81,6 @@ def get_hp_config():
                  35,
                  36],
     'time_steps': 36,
-    'loss_reg': 'mse',
     'loss_class': 'weighted_bce',
     'loss_class_alpha': 0.75,
     'loss_class_gamma': 1.5,
@@ -109,7 +108,7 @@ def get_hp_config():
     'evaluation_mode': 'stochastic',
     'aggregate_method': 'arithmetic_mean',
     'skip_predictions_delivery': True,
-    'output_distribution': 'mixture_nb',
+    'body': 'nll_softplus_mixture_nb',
     'forecast_composition': 'threshold_gate',
     # #465: 0.5 fired on 3-6x too few cells (views-hydranet M75). Measured calibrated τ for
     # this model was 0.18; set BELOW it on purpose — the platform undershoots fatalities
@@ -122,7 +121,6 @@ def get_hp_config():
     # for 6 h 46 m on CPU (views-hydranet#377). CPU training is never intended here.
     'require_cuda': True,
     'n_head_samples': 4,
-    'reg_activation': 'softplus',
     'body_supervision': 'all',
     # C-259 / #295: ss_feedback must equal rollout_feedback ('sample') whenever scheduled
     # sampling is active, or training feeds back a different object than inference rolls out
