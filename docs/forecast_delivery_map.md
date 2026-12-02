@@ -169,7 +169,7 @@ contract-reading consumers.** The ADRs are written for that **target** state. Th
   *(Measured 2026-11-19 on a clean checkout: **163 `candidate`, 3 `retired`, 0 `graduate`** across
   166 `config_maturity.py` files; **37 `shadow`, 1 `deprecated`** across 38 `config_deployment.py`
   files — 204 files in all. Also on 2026-11-12: the ten views-models#729 ranking-objective
-  arms, `{calm,keen,mellow,nimble,quiet}_{counter,sorter}`, +10 files, all candidate. One movement on 2026-11-12: the eleven views-baseline comparison models
+  arms, `{calm,keen,mellow,nimble,quiet}_{counter,sorter}` (the `*_sorter` arms were renamed `*_ranker` on 2026-12-02), +10 files, all candidate. One movement on 2026-11-12: the eleven views-baseline comparison models
   of views-models#717/#730/#731 — eight `MatryoshkaConflictology` doll arms (`nested_burlap`,
   `{lone,local,civic,global,mapless,stateless,distant}_burlap`) and three `PooledConflictology`
   levels (`{narrow,middle,broad}_canvas`), +11 files, all candidate. Two movements the same day: EXP-03's eight 300-lesson arms
