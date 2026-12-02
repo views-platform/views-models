@@ -23,7 +23,9 @@ def get_meta_config():
         # ============================================================
         # diagnostic settings
         # ============================================================
-        "diagnostic_visualizations": False,  # was False
+        # SMOKE RUN ONLY (Simon, 2026-12-02): HydraNet's own diagnostic plots, written to the model
+        # dir's reports/plots/diagnostics/<ts>. Plotting only; training numbers unchanged.
+        "diagnostic_visualizations": True,
 
         # ============================================================
         # evaluation settings 
