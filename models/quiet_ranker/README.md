@@ -1,4 +1,4 @@
-# Keen Sorter 
+# Quiet Ranker 
 ## Overview
 
 
@@ -7,7 +7,7 @@
 | **Model Algorithm** | HydraNet                  |
 | **Level of Analysis** | pgm            |
 | **Targets**         | lr_sb_best, lr_ns_best, lr_os_best |
-| **Features**       |  keen_sorter_features   |
+| **Features**       |  quiet_ranker_features   |
 | **Feature Description**       |  No description provided    |
 | **Metrics**       |  No information provided    |
 | **Maturity**       |  candidate    |
@@ -16,7 +16,7 @@
 ## Repository Structure
 
 ```
-Keen Sorter
+Quiet Ranker
 ├── README.md
 ├── main.py
 ├── requirements.txt

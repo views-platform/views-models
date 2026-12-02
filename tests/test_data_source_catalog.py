@@ -103,7 +103,7 @@ def test_the_split_is_what_the_catalog_says():
     # datafactory consumers, copied from plain_burlap, whose config_queryset.py fetches the
     # zarr store rather than viewser.
     # 90 -> 100 on 2026-11-12: the ten #729 ranking-objective arms (five matched pairs,
-    # *_counter and *_sorter). Forked from calm_orbiter, so they inherit its datafactory
+    # *_counter and *_ranker). Forked from calm_orbiter, so they inherit its datafactory
     # queryset — the same reason every EXP arm is a datafactory consumer.
     # 100 -> 104 on 2026-11-17: the four moving-window comparison models of views-models#736
     # and #716 — `rolling_burlap` and `{narrow,middle,broad}_sailcloth`. Datafactory consumers

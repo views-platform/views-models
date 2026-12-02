@@ -7,13 +7,21 @@
 
 def get_hp_config():
     """
-    violet_visitor — the HydraNet R&D reference model (pgm, datafactory; `land` since #499, `africa_me_legacy` before).
+    One arm of the #729 ranking experiment: a `*_counter` (count model) or a `*_ranker`
+    (pgm, datafactory, global `land`). Both arms carry this docstring word for word.
 
-    STATUS: roster member (Epic #242 S3). Gated forecast
-    (gate x body) via a hurdle_shrinkage-composed output, all-cell MSE body, weighted-BCE
-    gate. It is mid-reconstruction toward the v2 gated_NB foundation (output_distribution=nb,
-    soft_gate, 300 lessons); until that lands (Epic #242 S1 #244 / S3 #246) its exact
-    loss_reg / n_posterior_samples stay unpinned. See views-models#254/#297, C-71/C-87.
+    ⛔ THE FORECAST IS THE BODY ALONE, NOT GATE x BODY. The body is a point body
+    (`mse_softplus_point` in the count model, `listwise_softplus_point` in the ranker), and
+    views-hydranet composes a gate only into a distribution body (ADR-069; its config check
+    refuses any other composition on a point body). So `forecast_composition` is
+    `self_zeroed` and what the model forecasts is the body's output. The gate (the
+    classification head, weighted BCE) IS trained and computed, but it is not multiplied into
+    the forecast (views-hydranet#679). The #729 prereg scores the gate's step-1 probability
+    on its own, as a baseline the body should beat.
+
+    Until 2026-12-02 this docstring said "Gated forecast (gate x body) via a
+    hurdle_shrinkage-composed output". That was copied from violet_visitor, the HydraNet R&D
+    reference model, and was never true for these ten.
     """
     hyperparameters = {
         'time_col': 'month_id',
@@ -60,8 +68,8 @@ def get_hp_config():
         'scheduler': 'WarmupDecay',
         'warmup_steps': 100,
         'clip_grad_norm': True,
-        'torch_seed': 44,
-        'np_seed': 44,
+        'torch_seed': 43,
+        'np_seed': 43,
         'freeze_multitask_balancer': True,
 
         'classification_targets': ['by_sb_best', 'by_ns_best', 'by_os_best'],

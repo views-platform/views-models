@@ -15,7 +15,7 @@ def get_sweep_config():
     """
 
     sweep_config = {
-    'name': 'keen_sorter_sweep',
+    'name': 'quiet_ranker_sweep',
     'method': 'grid'
     }
 

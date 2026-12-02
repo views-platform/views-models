@@ -48,7 +48,7 @@ from tests.test_roster_conformance import (
 #: launched on rented hardware — and it is additionally the case that a replicate failing to
 #: load wastes a pod whose only purpose is to measure variance, so the loss is the estimate
 #: and not just the provisioning time (views-models#565).
-#: The ranking-objective pair (views-models#729): five `*_counter` controls and five `*_sorter`
+#: The ranking-objective pair (views-models#729): five `*_counter` controls and five `*_ranker`
 #: arms, seeds 42-46. Declared here and not in `EXPERIMENT_ARMS`, whose value pins they do not
 #: fit (whether they should is still open, #729). Until views-models#746 they were in no list,
 #: so no test built them, and all five counters were unloadable unnoticed: they carried a
@@ -56,7 +56,7 @@ from tests.test_roster_conformance import (
 RANKING_PAIR = tuple(
     f"{seed_name}_{arm}"
     for seed_name in ("calm", "keen", "mellow", "nimble", "quiet")
-    for arm in ("counter", "sorter")
+    for arm in ("counter", "ranker")
 )
 
 #: The NB control seed families, `*_lander` and `*_orbiter`, six seed names each. They are the

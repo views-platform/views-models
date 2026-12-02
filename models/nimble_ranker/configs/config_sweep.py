@@ -15,7 +15,7 @@ def get_sweep_config():
     """
 
     sweep_config = {
-    'name': 'calm_sorter_sweep',
+    'name': 'nimble_ranker_sweep',
     'method': 'grid'
     }
 
