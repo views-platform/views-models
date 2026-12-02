@@ -1,6 +1,6 @@
 # ADR-001: Ontology of the Repository
 
-**Status:** Accepted
+**Status:** Accepted — amended 2026-09-17 (config file set: `config_maturity.py` replaces `config_deployment.py`, ADR-017 Phase 2, #449)
 **Date:** 2026-03-15
 **Deciders:** Simon (project maintainer)
 **Informed:** All contributors
@@ -26,20 +26,20 @@ The repository recognizes the following ontological categories:
 ### Configuration Entities
 | Category | Location | Description |
 |----------|----------|-------------|
-| **Model Configs** | `models/*/configs/` | Six config files per model: `config_meta.py`, `config_deployment.py`, `config_hyperparameters.py`, `config_sweep.py`, `config_queryset.py`, `config_partitions.py` |
+| **Model Configs** | `models/*/configs/` | Six config files per model: `config_meta.py`, `config_maturity.py` (ADR-017; the legacy `config_deployment.py` on sources whose engine is still on pipeline-core 2.x), `config_hyperparameters.py`, `config_sweep.py`, `config_queryset.py`, `config_partitions.py` |
 | **Ensemble Configs** | `ensembles/*/configs/` | Subset of config files per ensemble |
 
 ### Infrastructure Entities
 | Category | Location | Description |
 |----------|----------|-------------|
 | **CI/CD** | `.github/workflows/` | Automated catalog generation |
-| **APIs** | `apis/` | External API integrations (e.g., UN FAO) |
+| **APIs** | ~~`apis/*/`~~ | **RETIRED 2026-11-29 (#284). The category is kept here, not erased, because ADR-000 §Status says a decision that changes is superseded rather than deleted — and because "views-models launches the serving APIs" was a real architectural claim for 14 months.** It held two launchers, `un_fao` → `views-faoapi` and `seldon_api` → `views-seldon`: a thin `main.py` + configs that `pip install`ed and ran an external `views-*` API package. **What replaced it:** nothing in this repository. FAO's service is started by systemd on the Hetzner server from a tag-gated unit file in `views-faoapi/deployment/` (their ADR-034), which is what production has always used. **Why the launchers went:** neither was ever run. `envs/views-faoapi/` and `envs/views-seldon/` never existed on the operator's machine, nothing in `monthly_run.sh`, `bootstrap.sh`, `tools/` or any crontab invoked either `run.sh`, and `views-seldon` **has never existed as a package** — no GitHub repository, 404 on PyPI — so `seldon_api` could not have run even if someone had tried. ⚠️ **Serving is not delivering:** `postprocessors/un_fao/` and `postprocessors/un_crafd/` are untouched and remain live. |
 
 ### Data Processing Entities
 | Category | Location | Description |
 |----------|----------|-------------|
 | **Extractors** | `extractors/` | Data extraction modules (e.g., UCDP) |
-| **Postprocessors** | `postprocessors/` | Output transformation modules |
+| **Postprocessors** | `postprocessors/*/` | **Delivery producers** (`un_fao`). A thin `main.py` + configs that delegate to an external manager (`views_postprocessing`) to fetch, transform, and deliver outputs to a partner (`un_fao` → UN FAO, via Appwrite). Run through `PostprocessorPathManager` (same directory scaffold as models). See `postprocessors/un_fao/README.md`. |
 
 ### Tooling Entities
 | Category | Location | Description |

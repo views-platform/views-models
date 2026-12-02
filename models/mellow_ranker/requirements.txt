@@ -1,0 +1,5 @@
+# >=0.1.11: the first release with the single `body` setting (views-hydranet #633,
+# ADR-081) that this config writes; 0.1.10 refuses it. Floored identically in BOTH
+# arms, because a matched pair must install the same code (#738).
+views-hydranet>=0.1.11,<0.2.0
+views-datafactory>=1.9.0,<2.0.0

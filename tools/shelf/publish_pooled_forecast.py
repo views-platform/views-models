@@ -1,0 +1,485 @@
+#!/usr/bin/env python3
+"""Publish an ALREADY-POOLED, already-reconciled forecast to the production shelf.
+
+WHY THIS EXISTS. `un_crafd` does not read a forecast from local disk — it reads the Appwrite
+`production_forecasts` shelf (views-postprocessing `crafd/managers/crafd.py:222` ->
+`_build_prod_forecasts_store`). So between a pod run and a CRAF'd wire there is a publish, and
+there was no way to do it:
+
+  * `publish_sampled_forecast` has exactly ONE caller in pipeline-core —
+    `prediction_frame_ensemble.py:764`, inside `_forecast_ensemble` — so publishing normally
+    happens only as part of a forecast run;
+  * a forecast run re-pools from the eight members' artifacts, which are 26.7 GiB and
+    deliberately left on the pod (`tools/podrun/pod_run_chrome_box.sh:66-70`);
+  * publishing needs Appwrite credentials, and RunPod ground rule 5 forbids a publish
+    credential on rented hardware.
+
+⇒ The pod has the members and may not hold the credential; this laptop has the credential and
+31 GB of RAM against a measured ~64 GiB pooling peak. Neither machine can re-pool-and-publish.
+This script does neither: it loads the pool the pod already wrote and publishes it as-is.
+
+⭐ IT INVENTS NOTHING. `publish_sampled_forecast` is keyword-only and documents `run_id` and
+`generated_at` as "injectable (§10.2)", and `load_pf` is pipeline-core's own reader. This file
+wires the two together and adds refusals. It does not aggregate, reconcile, or wrap the store.
+
+⛔ PUBLISHING IS IRREVERSIBLE AND OUTWARD-FACING, so `--publish` is opt-in: the default run
+reports what it would do and constructs no store at all. The refusals below are not defensive
+programming, they are the four ways this could put a wrong forecast on a shelf a UN partner
+reads, and each one has a prior in this repository's register.
+
+USAGE
+
+    # the default: read, check, report. No credential needed, no store constructed.
+    python -m tools.shelf.publish_pooled_forecast \\
+        --pool ensembles/chrome_box/data/generated/pod_delivery_20261102/parquet/predictions_forecasting_20261102_143000
+
+    # the real thing, after reading the above
+    python -m tools.shelf.publish_pooled_forecast --pool <same> --publish
+
+IT LOADS ITS OWN ENVIRONMENT, so it needs no wrapper. The eight non-secret coordinates are
+exported from views-appwrite's `coordinate_registry.toml` through that registry's own canonical
+reader (`--registry` to point elsewhere, `--no-env-load` to opt out); the one secret,
+APPWRITE_DATASTORE_API_KEY, is read from `.env` if it is not already exported. A value already
+in the environment is never overwritten from a file — during a rotation the environment is the
+fresher of the two.
+
+All nine are reported present-or-absent BEFORE the ~27 GiB load, and `--publish` refuses on a
+missing one. `PredictionStoreConfig.from_environment()` is still the authority; this is earlier
+and cheaper, not a second implementation.
+
+⛔ It also refuses to publish from an interpreter whose views-pipeline-core differs from the one
+the MANIFEST says built the pool, because the publisher stamps its own self-reported version
+into every shard's provenance. `--allow-version-mismatch` overrides that, deliberately loudly.
+"""
+
+from __future__ import annotations
+
+import argparse
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+#: The three pgm targets `chrome_box` pools, in `config_meta.py`'s order. Named rather than
+#: globbed: a glob would publish whatever happens to be on disk, and a pool missing a target
+#: is exactly the case `_refuse_a_partial_pool` exists to stop.
+TARGETS = ("lr_sb_best", "lr_ns_best", "lr_os_best")
+
+#: `prediction_frame_ensemble.py:781` builds the run identity as
+#: f"{name}_{run_type}_{timestamp}". The wire's staging directory is named after it and
+#: views-postprocessing's `source_selection` matches on it, so it is reproduced exactly rather
+#: than invented. The timestamp comes from the pool directory, which is the only place on this
+#: machine that still knows it.
+REPO = Path(__file__).resolve().parents[2]
+
+#: The owned registry, read rather than copied (þing-01's read-don't-copy rule). Overridable
+#: with --registry for a checkout that does not sit beside views-appwrite.
+DEFAULT_REGISTRY = (
+    REPO.parent / "views-appwrite" / "docs" / "ADRs" / "platform" / "coordinate_registry.toml"
+)
+
+#: The nine `PredictionStoreConfig.from_environment()` requires. Named here so a missing one
+#: is reported in seconds rather than as a ConfigurationException after a ~27 GiB load.
+REQUIRED = (
+    "APPWRITE_ENDPOINT",
+    "APPWRITE_DATASTORE_PROJECT_ID",
+    "APPWRITE_DATASTORE_API_KEY",
+    "APPWRITE_PROD_FORECASTS_BUCKET_ID",
+    "APPWRITE_PROD_FORECASTS_BUCKET_NAME",
+    "APPWRITE_PROD_FORECASTS_COLLECTION_ID",
+    "APPWRITE_PROD_FORECASTS_COLLECTION_NAME",
+    "APPWRITE_METADATA_DATABASE_ID",
+    "APPWRITE_METADATA_DATABASE_NAME",
+)
+
+#: `pipeline_core: 3.4.0 (floor 3.4.0)` in the MANIFEST the pod writes beside the pool.
+MANIFEST_PIPELINE_CORE = re.compile(r"^pipeline_core:\s*(?P<version>[0-9][0-9A-Za-z.+-]*)", re.M)
+
+
+def load_platform_environment(registry: Path) -> tuple[int, Path | None]:
+    """Export the nine coordinates this entry point needs, and the one secret.
+
+    ⛔ WHY THIS LIVES HERE NOW. pipeline-core stopped auto-loading a `.env` from the working
+    directory (#346, register C-177) — a library reading whatever `.env` its caller stands in
+    is what the Appwrite Seam Contract §3 forbids — so the ENTRY POINT must load the
+    coordinates. This script had no loader, so calling it directly died with
+    `ConfigurationException: Missing required environment variables` on all nine, and the
+    workaround was a dated one-shot wrapper per run with the pool path typed inside it
+    (`publish_chrome_box_20261102.py`, `publish_chrome_box_20261112.py`).
+
+    Those two files each said the same thing: *"THIRD OCCURRENCE SHOULD PARAMETERISE THIS. The
+    only thing that differs between them is POOL — the loader below is generic. A third run
+    means the pool belongs in argv, not in a new file."* This is that third run, so the loader
+    moved here and `--pool` is the argument it always should have been. The two dated files are
+    left alone: they are the record of what was published on those days.
+
+    ⚠️ Does NOT re-implement the check. `PredictionStoreConfig.from_environment()` remains the
+    authority and fails loud; this reports earlier and more cheaply.
+
+    An operator who has already exported the nine keeps them: a value present in the
+    environment is never overwritten from a file, because the environment is the fresher of
+    the two during a rotation and silently replacing it is the C-177 defect in miniature.
+    """
+    loaded = 0
+    if registry.is_file():
+        out = subprocess.run(
+            [sys.executable, "tools/credentials/registry_to_env.py", str(registry)],
+            capture_output=True, text=True, check=True, cwd=REPO,
+        ).stdout
+        for line in out.splitlines():
+            # ⛔ First '=' only. Values contain spaces; a shell `source` of this gets 6 of 9.
+            if re.match(r"^[A-Z][A-Z0-9_]*=", line):
+                name, value = line.split("=", 1)
+                if not os.environ.get(name):
+                    os.environ[name] = value.strip().strip('"').strip("'")
+                    loaded += 1
+
+    secret_file = REPO / ".env"
+    used: Path | None = None
+    if secret_file.is_file() and not os.environ.get("APPWRITE_DATASTORE_API_KEY"):
+        for line in secret_file.read_text().splitlines():
+            if line.strip().startswith("APPWRITE_DATASTORE_API_KEY="):
+                name, value = line.split("=", 1)
+                os.environ[name.strip()] = value.strip().strip('"').strip("'")
+                used = secret_file
+    return loaded, used
+
+
+def refuse_a_version_the_pool_was_not_built_with(pool: Path, allow_mismatch: bool) -> str:
+    """⛔ The publisher stamps ITS OWN self-reported version into every shard's provenance.
+
+    So publishing a pool built by pipeline-core 3.4.0 from an interpreter holding 3.6.0 labels
+    108 shards with a version that never touched the numbers. That is a provenance lie a
+    partner cannot detect, which is the class this repository treats as Tier 1.
+
+    The pod writes `pipeline_core: <version>` into the MANIFEST beside the pool, so the
+    producing version is knowable rather than assumed. Searched upward exactly as the residual
+    is, because the pod writes both beside `parquet/` rather than inside it.
+
+    ⚠️ The earlier dated wrapper gated on `version.startswith("3.5.")` — a literal typed by
+    hand, which goes stale the moment a release lands and says nothing about THIS pool. This
+    compares the pool's own record against the running interpreter instead.
+
+    Returns the version that will be stamped. Refuses on a mismatch unless explicitly allowed;
+    reports and proceeds when the MANIFEST does not record one, because a missing record is not
+    evidence of agreement and the operator should see which version is about to be written.
+    """
+    import importlib.metadata as md
+
+    try:
+        running = md.version("views-pipeline-core")
+    except md.PackageNotFoundError:
+        raise Refuse(
+            "views-pipeline-core is not installed in this interpreter, so there is no version "
+            "to stamp into the shards. Run this from the environment that holds it."
+        )
+
+    produced = None
+    for directory in (pool, *pool.parents[:3]):
+        candidate = directory / "MANIFEST"
+        if candidate.is_file():
+            match = MANIFEST_PIPELINE_CORE.search(candidate.read_text())
+            if match:
+                produced = match.group("version")
+            break
+
+    if produced is None:
+        print(f"pipeline-core:  {running}  (stamped into every shard)")
+        print("  ⚠️  no `pipeline_core:` line found in a MANIFEST at or above the pool, so the "
+              "version that produced it is unknown and this stamp is unverified.")
+        return running
+
+    if produced == running or allow_mismatch:
+        note = "" if produced == running else "  ⚠️  MISMATCH ALLOWED BY FLAG"
+        print(f"pipeline-core:  {running}  (pool built with {produced}){note}")
+        return running
+
+    raise Refuse(
+        f"⛔ REFUSING: this interpreter holds views-pipeline-core {running}, but the MANIFEST "
+        f"beside the pool records that it was built with {produced}. The publisher stamps its "
+        f"OWN version into all shards' provenance, so publishing now would label every shard "
+        f"{running} when {produced} produced the numbers — a provenance claim a partner cannot "
+        f"check.\n"
+        f"  Either publish from an environment holding {produced}, or pass "
+        f"--allow-version-mismatch if you have established that the difference does not change "
+        f"what is written."
+    )
+
+
+POOL_DIR = re.compile(r"^predictions_(?P<run_type>[a-z]+)_(?P<ts>\d{8}_\d{6})$")
+
+
+class Refuse(SystemExit):
+    """Exit non-zero with a message that names what was examined."""
+
+    def __init__(self, message: str) -> None:
+        super().__init__(f"!!! publish_pooled_forecast: {message}")
+
+
+def run_identity(pool: Path, ensemble: str) -> tuple[str, str]:
+    """(run_id, run_type) from the pool directory's own name.
+
+    ⛔ Derived, never passed in. `run_id` is the wire identity: views-postprocessing's
+    `source_selection` resolves the newest manifest and then requires every declared target to
+    carry the same one, so a hand-typed id that disagrees with the shards fails loud there —
+    after an irreversible upload. The directory name is the one record of the timestamp that
+    survives the rsync.
+    """
+    m = POOL_DIR.match(pool.name)
+    if not m:
+        raise Refuse(
+            f"{pool.name!r} is not a pool directory name. Expected "
+            f"'predictions_<run_type>_<YYYYMMDD_HHMMSS>' — that prefix is a cross-repo "
+            f"contract (`model_path.py` matches `predictions_<run_type>`), and the run_id is "
+            f"derived from the timestamp in it. Point --pool at the directory that holds the "
+            f"per-target subdirectories, not at its parent."
+        )
+    return f"{ensemble}_{m['run_type']}_{m['ts']}", m["run_type"]
+
+
+def refuse_a_partial_pool(pool: Path, targets: tuple[str, ...]) -> None:
+    """All targets or none.
+
+    A pool short of a target publishes a manifest naming fewer streams than the delivery
+    declares, and `deliveries/un_crafd.py`'s `REQUIRE.targets` names all three. The pod's own
+    runner guards the mirror of this case — its `POOLABLE` gate refuses to pool 7 members of 8
+    because nothing downstream notices a short pool — and this is that gate one hop later.
+    """
+    missing = [
+        t for t in targets
+        if not (pool / t / "y_pred.npy").is_file()
+        or not (pool / t / "identifiers.npz").is_file()
+    ]
+    if missing:
+        raise Refuse(
+            f"these targets have no y_pred.npy + identifiers.npz under {pool}: {missing}. "
+            f"Refusing to publish a partial run — a manifest naming fewer streams than "
+            f"`REQUIRE.targets` declares is a short delivery that reports success."
+        )
+
+
+def refuse_unless_the_residual_says_fully(pool: Path) -> Path:
+    """⛔ THE GUARD THAT MATTERS, and the only one that is about truth rather than shape.
+
+    This script passes `reconciled=True`, which becomes `provenance.reconciled` in every shard
+    header and is what `deliveries/un_crafd.py`'s `REQUIRE.reconciled` asserts. It is a claim
+    that reaches a UN partner.
+
+    On 2026-10-30 that claim would have been FALSE on a run that reported `STATUS: OK`:
+    4.023% / 7.321% / 2.943% of the fatality mass of lr_sb_best / lr_ns_best / lr_os_best was
+    never placed on the grid, with `scaling_failures: 0` and nothing in the delivery saying so
+    (views-frames#283, register C-192 at Tier 1, C-145 for the field that asserted it).
+
+    So the flag is not taken on trust. It is read from `RECONCILIATION_RESIDUAL`, the file the
+    residual check itself wrote, which must carry the `✅ FULLY RECONCILED` verdict — meaning
+    unplaced mass 0 for every target and no scaling failure. ⚠️ Deliberately NOT read from the
+    MANIFEST (prose that has been wrong in both directions) and NOT recomputed here (a second
+    opinion that can disagree with the one the delivery carries).
+
+    Searched upward from the pool, because the pod writes the residual beside `parquet/` rather
+    than inside it.
+    """
+    for directory in (pool, *pool.parents[:3]):
+        candidate = directory / "RECONCILIATION_RESIDUAL"
+        if candidate.is_file():
+            text = candidate.read_text()
+            if "✅ FULLY RECONCILED" in text:
+                return candidate
+            verdict = (
+                "PARTIALLY — the residual is non-zero"
+                if "UP TO " in text
+                else "UNREADABLE — neither verdict line is present"
+            )
+            raise Refuse(
+                f"{candidate} does not say FULLY RECONCILED; it says {verdict}. This script "
+                f"publishes with reconciled=True, which `REQUIRE.reconciled` asserts and which "
+                f"reaches a UN partner. Refusing (C-192, C-145). Re-run "
+                f"`python -m reconciliation.residual --ensemble ensembles/<e>` and fix the "
+                f"cause; do not pass this guard by deleting the file."
+            )
+    raise Refuse(
+        f"no RECONCILIATION_RESIDUAL found at or above {pool}. ⛔ Absence is not a pass "
+        f"(ADR-025): without it nothing here can establish that reconciled=True is true, and "
+        f"that flag is the delivery's central claim. Bring the file home with the pool."
+    )
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(
+        prog="publish_pooled_forecast",
+        description=__doc__.split("\n")[0],
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    ap.add_argument(
+        "--pool", required=True, type=Path,
+        help="the predictions_<run_type>_<ts>/ directory holding the per-target subdirectories",
+    )
+    ap.add_argument("--ensemble", default="chrome_box", help="provenance; also the run_id prefix")
+    ap.add_argument("--level", default="pgm", help='spatial level ("pgm"/"cm")')
+    ap.add_argument(
+        "--publish", action="store_true",
+        help="actually upload. Without it nothing is sent and no store is constructed.",
+    )
+    ap.add_argument(
+        "--targets", default=None,
+        help=(
+            "comma-separated subset to publish, for RESUMING after a failed leg. Default: "
+            "all three. ⛔ Only use it to resume: see the note in main()."
+        ),
+    )
+    ap.add_argument(
+        "--registry", default=DEFAULT_REGISTRY, type=Path,
+        help=(
+            "views-appwrite's coordinate_registry.toml, READ not copied. Default assumes the "
+            "sibling checkout. The nine coordinates are exported from it."
+        ),
+    )
+    ap.add_argument(
+        "--no-env-load", action="store_true",
+        help=(
+            "do not read the registry or .env; use only what is already exported. For an "
+            "operator who exports the nine themselves."
+        ),
+    )
+    ap.add_argument(
+        "--allow-version-mismatch", action="store_true",
+        help=(
+            "publish although this interpreter's views-pipeline-core differs from the one the "
+            "MANIFEST says built the pool. The version is stamped into every shard."
+        ),
+    )
+    args = ap.parse_args(argv)
+
+    # ⛔ RESUME, NOT SELECTION. The manifest is uploaded LAST per (run, target) and is the
+    # commit marker — consumers must ignore unmanifested shards (ADR-013 §3.2) — so a target
+    # whose leg died is invisible rather than partial, and re-publishing it is safe. A target
+    # that COMMITTED is a different matter: `_upload` has no skip-if-exists, so re-running it
+    # re-uploads 36 shards for no reason. Hence resuming names the remaining targets instead
+    # of redoing the lot.
+    #
+    # ⚠️ What this does NOT relax: `refuse_a_partial_pool` below still requires ALL THREE
+    # target directories to exist on disk, and the draw-count agreement is still checked
+    # across all three. The subset governs what is UPLOADED, never what is verified — a
+    # narrowed check is how a short delivery passes (ADR-025).
+    selected = TARGETS
+    if args.targets:
+        selected = tuple(t.strip() for t in args.targets.split(",") if t.strip())
+        unknown = [t for t in selected if t not in TARGETS]
+        if unknown:
+            raise Refuse(f"unknown target(s) {unknown}; known: {list(TARGETS)}")
+
+    pool = args.pool.resolve()
+    if not pool.is_dir():
+        raise Refuse(f"{pool} is not a directory")
+
+    run_id, run_type = run_identity(pool, args.ensemble)
+    refuse_a_partial_pool(pool, TARGETS)
+    residual = refuse_unless_the_residual_says_fully(pool)
+
+    print(f"pool:      {pool}")
+    print(f"run_id:    {run_id}   (derived from the directory name)")
+    print(f"run_type:  {run_type}")
+    print(f"level:     {args.level}")
+    print(f"residual:  {residual}  — ✅ FULLY RECONCILED")
+
+    # ⛔ ORDER IS LOAD-BEARING. Everything above costs nothing and needs no credential. The
+    # environment is settled HERE, before `load_pf` reads ~27 GiB, because the failure this
+    # prevents is the one pod_run_fao_delivery.sh's author wrote a whole preflight about: a
+    # missing coordinate surfacing after the expensive work is already paid for.
+    if args.no_env_load:
+        print("env:       --no-env-load; using only what is already exported")
+    else:
+        loaded, secret_file = load_platform_environment(args.registry)
+        origin = f"; secret from {secret_file}" if secret_file else ""
+        print(f"env:       {loaded} coordinate(s) exported from {args.registry}{origin}")
+
+    missing = [name for name in REQUIRED if not os.environ.get(name)]
+    if missing and args.publish:
+        raise Refuse(
+            f"⛔ {len(missing)} of {len(REQUIRED)} required environment values are absent: "
+            f"{missing}\n"
+            f"  Nothing was sent. A missing identifier fails the publish exactly as hard as a "
+            f"missing secret, so all nine are required.\n"
+            f"  The eight coordinates come from the registry; APPWRITE_DATASTORE_API_KEY is a "
+            f"secret and is placed by the operator — it is not in the registry and never will "
+            f"be."
+        )
+    if missing:
+        print(f"           ⚠️  {len(missing)} absent, which --publish would refuse: {missing}")
+    else:
+        print(f"           all {len(REQUIRED)} required values present")
+
+    stamped = refuse_a_version_the_pool_was_not_built_with(pool, args.allow_version_mismatch)
+    print()
+
+    # ⛔ Load ALL targets before publishing ANY. A load failure after a partial upload leaves
+    # the shelf holding a run that can never be completed, and `source_selection` requires
+    # every declared target to resolve under one manifest. mmap because the pool is ~27 GiB
+    # against 31 GB of RAM; `load_pf` takes the per-target directory, not the run directory.
+    from views_pipeline_core.managers.prediction.prediction_frame_io import load_pf
+
+    frames = {}
+    for target in TARGETS:
+        frame = load_pf(pool / target, level=args.level, mmap=True)
+        frames[target] = frame
+        rows, draws = frame.values.shape
+        print(f"  {target:12s} rows={rows:>10,}  draws={draws:>5,}")
+
+    draw_counts = {f.values.shape[1] for f in frames.values()}
+    if len(draw_counts) != 1:
+        raise Refuse(
+            f"targets disagree on the draw count: {sorted(draw_counts)}. One of them is not "
+            f"from this run, and the shelf would carry a run whose streams cannot be pooled."
+        )
+    print(f"\n  all three agree at {draw_counts.pop():,} draws")
+
+    if not args.publish:
+        print()
+        print("DRY RUN — nothing was sent and no store was constructed.")
+        print("Every check above passed. Re-run with --publish to upload.")
+        return 0
+
+    # Only now is a credential touched. `from_environment()` fails loud and names the missing
+    # variable; nothing here re-implements that check or defaults around it.
+    from views_pipeline_core.configs.prediction_store import PredictionStoreConfig
+    from views_pipeline_core.managers.ensemble import EnsemblePathManager
+    from views_pipeline_core.managers.ensemble.sampled_forecast_publisher import (
+        publish_sampled_forecast,
+    )
+    from views_pipeline_core.modules.datastore import DatastoreModule
+
+    config = PredictionStoreConfig.from_environment()
+    path_manager = EnsemblePathManager(ensemble_name_or_path=args.ensemble, validate=False)
+    datastore = DatastoreModule(
+        appwrite_file_manager_config=config.to_appwrite_config(path_manager)
+    )
+
+    if selected != TARGETS:
+        print(f"\n⚠️  RESUMING — uploading only {list(selected)}; "
+              f"{[t for t in TARGETS if t not in selected]} already committed or skipped.")
+    for target in selected:
+        print(f"\npublishing {target} …")
+        manifest = publish_sampled_forecast(
+            datastore,
+            frames[target],
+            ensemble_name=args.ensemble,
+            internal_target=target,
+            run_id=run_id,
+            level=args.level,
+            reconciled=True,
+        )
+        print(f"  manifest: {manifest}")
+
+    print(f"\n{len(selected)} of {len(TARGETS)} targets published under run_id {run_id}, "
+          f"stamped views-pipeline-core {stamped}.")
+    print("Read it back from the shelf by that run_id before trusting it.")
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main(sys.argv[1:]))
+    except Refuse as refusal:
+        print(refusal.args[0], file=sys.stderr)
+        sys.exit(1)

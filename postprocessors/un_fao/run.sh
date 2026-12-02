@@ -1,51 +1,100 @@
 #!/usr/bin/env bash
+# The UN FAO delivery launcher.
+#
+# The delivery protocol lives in tools/launcher/postprocessor.sh (ADR-022) — registry
+# first, then conda, then the #294 capability assertion, then the environment. This file
+# carries only what is genuinely FAO's: which conda environment, and which
+# views-postprocessing build.
 
-if [[ "$OSTYPE" == "darwin"* ]]; then
-  if ! grep -q 'export LDFLAGS="-L/opt/homebrew/opt/libomp/lib"' ~/.zshrc; then
-    echo 'export LDFLAGS="-L/opt/homebrew/opt/libomp/lib"' >> ~/.zshrc
-  fi
-  if ! grep -q 'export CPPFLAGS="-I/opt/homebrew/opt/libomp/include"' ~/.zshrc; then
-    echo 'export CPPFLAGS="-I/opt/homebrew/opt/libomp/include"' >> ~/.zshrc
-  fi
-  if ! grep -q 'export DYLD_LIBRARY_PATH="/opt/homebrew/opt/libomp/lib:$DYLD_LIBRARY_PATH"' ~/.zshrc; then
-    echo 'export DYLD_LIBRARY_PATH="/opt/homebrew/opt/libomp/lib:$DYLD_LIBRARY_PATH"' >> ~/.zshrc
-  fi
-  source ~/.zshrc
-fi
+# Shared with un_crafd: both install the same package into the same prefix.
+POSTPROCESSOR_ENV_NAME="views-postprocessing"
 
-script_path=$(dirname "$(realpath $0)")
-project_path="$( cd "$script_path/../../" >/dev/null 2>&1 && pwd )"
-env_path="$project_path/envs/views-postprocessing"
+# An immutable tag, not a branch (#364). Two reasons, both about the FAO delivery:
+#
+#   1. `main` moved on 2026-08-13 at 06:33, hours before a live delivery. A pin that can
+#      change between reading it and running it is not a pin.
+#   2. Tag 1.1.0 is the first merged build carrying views-postprocessing#222 — the C-79
+#      fix, `if success is not True:` replacing `if success is False:`. The old form is
+#      fail-OPEN: a None result passes as success, leaving an orphan in the partner bucket
+#      with no metadata document, invisible to both consumer APIs, while the run exits 0.
+#      That is not hypothetical — it happened here at 19:41 on 2026-07-27 (see
+#      logs/views_pipeline_ERROR.log, and register C-135).
+#   3. Moved to 1.1.1 on 2026-08-24 (#403). 1.1.0 carries views-postprocessing#268: the
+#      store port's `download` chains `.get()` onto an unvalidated result, so a result
+#      whose `data` is present-and-null raises AttributeError three frames away, naming
+#      neither the file_id nor the fact that a download failed. It killed the first
+#      un_crafd delivery on 2026-08-13 and is byte-identical here — it has simply not
+#      fired on this leg yet. 1.1.1 refuses and names what it got. Both launchers moved
+#      together: they share one prefix, so moving one alone is not a fix (C-139).
+#
+# `tools/launcher/postprocessor.sh` does NOT check that the install succeeded (no set -e,
+# no `|| return 1` on the pip line). A failed install silently leaves the previously
+# installed build in place, and the #294 capability assertion still passes because that
+# build also has contract/wire. So verify the installed build, do not infer it:
+#
+#   python -c "import views_postprocessing, pathlib; \
+#     print(pathlib.Path(views_postprocessing.__file__).parent / 'unfao/managers/unfao.py')"
+#   grep -n 'success is not True' <that path>
+#
+#   4. Moved to 1.4.0 on 2026-09-29 (#439). 1.1.1's findability guard checked TWO artefacts
+#      — the manifest and the historical leg — out of the 110 a run uploads, and resolved
+#      them by a returned file id rather than by name. On 2026-09-29 the first-ever FAO
+#      delivery uploaded 109 of 110 objects, logged "Postprocessor Run Completed", fired a
+#      success alert, and was refused by views-faoapi: the GAUL sidecar's bytes matched the
+#      previous run's, the content-addressed store declined a second copy, and the uploader
+#      returned a real file id for the WRONG file. The manifest then named a file that did
+#      not exist. 1.4.0 carries views-postprocessing#314 — every artefact verified BY NAME,
+#      order-independent — and #315, which derives the port's documented datastore contract
+#      from source so the prose cannot drift from the code.
+#
+#      The producer half of that defect is views-pipeline-core#552, shipped in 3.3.4 and
+#      reached from PyPI. This pin is the OTHER half and is reached from a git tag, which is
+#      why "is the fix released?" had two different correct answers and this line was missed.
+#
+#      Verify this one the same way, by what it refuses rather than what it claims:
+#
+#        grep -rn 'DeliveryNotFindableError' <views_postprocessing path>/delivery/findability.py
+#
+#      Expect a behaviour change: a delivery that previously completed can now STOP. 1.4.0
+#      adds two refusal situations and no new exception types.
+#
+#   5. Moved to 1.5.0 on 2026-12-01 (#757). **FAO asks for nothing in this move.** It is
+#      made for CRAF'd, which cannot deliver at all below 1.5.0: that tag is the first
+#      build able to write into a second Appwrite project, and 1.4.0's
+#      `crafd/managers/crafd.py` contains zero occurrences of `audience_project_id`
+#      (checked against both tags on 2026-12-01). FAO comes along because both launchers
+#      install into one prefix, and items 3 and 4 above are the record of what happens
+#      when only one of them moves (C-139).
+#
+#      Expect one behaviour change that can STOP a run: `region` is now a mandatory
+#      launch-config key, asserted at `unfao/managers/unfao.py:254` before any store call,
+#      and it must name a coverage this delivery recognises — `{"land_gaul",
+#      "africa_me_legacy"}` at `delivery/coverage.py:67`. `deliveries/un_fao.py:44`
+#      declares `coverage = "land_gaul"`, which is where `config_meta["region"]` derives
+#      from, so the key is satisfied today; verified here rather than taken on trust. A
+#      missing or unrecognised region previously selected "check nothing" on both coverage
+#      gates and reported itself as supported (views-postprocessing register C-113).
+#
+#      ⭐ The change FAO does benefit from, and the reason 1.4.0 is now listed as
+#      deficient in `tests/test_launcher_pin_safety.py`: `delivery/draws.py` at 1.5.0
+#      refuses an EMPTY draws array (`if arr.shape[0] == 0`, their line 111). At 1.4.0
+#      there is no such check and an empty payload falls through to the draw-degeneracy
+#      check, where `np.any(...)` over an empty array is False — so it passes. An empty
+#      delivery that reports success is the C-135 shape this file already carries two
+#      paragraphs about, and it was reachable on this leg.
+#
+#      Two further differences move no number on a healthy run. The minimum sample count
+#      moved from a literal `2` inside `delivery/draws.py` to each product's own `S_MIN`,
+#      and both products still declare 2, so no floor rises today. The `land_gaul` cell
+#      target is unchanged at 64,742 with the same 76-cell exclusion manifest.
+#
+#      Verify this one by what it refuses, as with 1.4.0:
+#
+#        grep -n 'arr.shape\[0\] == 0' <views_postprocessing path>/delivery/draws.py
+VIEWS_POSTPROCESSING_PIN="1.5.0"
 
-if [ -f "$project_path/.env" ]; then
-  source "$project_path/.env"
-  export GITHUB_TOKEN
-fi
+script_path=$(dirname "$(realpath "$0")")
+# shellcheck source=../../tools/launcher/postprocessor.sh
+. "$( cd "$script_path/../../" >/dev/null 2>&1 && pwd )/tools/launcher/postprocessor.sh"
 
-eval "$(conda shell.bash hook)"
-
-if [ -d "$env_path" ]; then
-  echo "Conda environment already exists at $env_path. Checking dependencies..."
-  conda activate "$env_path"
-  echo "$env_path is activated"
-
-  missing_packages=$(pip install --dry-run -r $script_path/requirements.txt 2>&1 | grep -v "Requirement already satisfied" | wc -l)
-  if [ "$missing_packages" -gt 0 ]; then
-    echo "Installing missing or outdated packages..."
-    pip install -r $script_path/requirements.txt
-  else
-    echo "All packages are up-to-date."
-  fi
-  echo "Installing views-postprocessing from GitHub..."
-  pip install git+https://${GITHUB_TOKEN}@github.com/views-platform/views-postprocessing.git@main
-else
-  echo "Creating new Conda environment at $env_path..."
-  conda create --prefix "$env_path" python=3.11 -y
-  conda activate "$env_path"
-  pip install -r $script_path/requirements.txt
-  echo "Installing views-postprocessing from GitHub..."
-  pip install git+https://${GITHUB_TOKEN}@github.com/views-platform/views-postprocessing.git@main
-fi
-
-echo "Running $script_path/main.py "
-python $script_path/main.py "$@"
+postprocessor_launch "$@"
