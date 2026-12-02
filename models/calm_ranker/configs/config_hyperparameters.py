@@ -112,6 +112,11 @@ def get_hp_config():
         # the FIRST lesson of a cold two-lesson smoke run, which carries warm-up and is not
         # representative of the other 299. config_sweep.py keeps its own, smaller budget on
         # purpose — a sweep explores, it does not produce a deliverable.
+        # ⛔ SMOKE RUN ONLY — this branch is never merged (#729, 2026-12-02). Per-lesson loss and
+        # gradient sizes (raw_grad_norm before clipping, loss_reg, loss_cls, ...) to measure the
+        # loss-balance bias. ABSOLUTE and under the deliver dir, because pod_run_model.sh brings
+        # home only $ROOT/deliver/$MODEL. Unset (the default) writes nothing; training is unchanged.
+        'trajectory_log_path': '/workspace/deliver/calm_ranker/trajectory.csv',
         'total_lessons': 300,
         'max_ratio': 0.95,
         'min_ratio': 0.05,
