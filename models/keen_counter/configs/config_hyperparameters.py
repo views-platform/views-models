@@ -17,7 +17,7 @@ def get_hp_config():
     `self_zeroed` and what the model forecasts is the body's output. The gate (the
     classification head, weighted BCE) IS trained and computed, but it is not multiplied into
     the forecast (views-hydranet#679). The #729 prereg scores the gate's step-1 probability
-    on its own, as a baseline the body should beat.
+    on its own, as a baseline to read the body against.
 
     Until 2026-12-02 this docstring said "Gated forecast (gate x body) via a
     hurdle_shrinkage-composed output". That was copied from violet_visitor, the HydraNet R&D
