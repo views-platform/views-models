@@ -125,6 +125,10 @@ def get_hp_config():
         'loss_normalization': 'initial',
         'loss_normalization_lessons': 10,
         'trajectory_shared_grad_probe': True,
+        # ⛔ SMOKE RUN 3 ONLY (views-hydranet 0.1.13, PR #682): each task's loss on 6 FIXED
+        # windows, written at the start of every lesson, so lessons can be compared. Training
+        # is unchanged by it.
+        'trajectory_fixed_windows': 6,
         'total_lessons': 300,
         'max_ratio': 0.95,
         'min_ratio': 0.05,
