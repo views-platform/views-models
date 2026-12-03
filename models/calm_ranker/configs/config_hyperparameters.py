@@ -117,6 +117,14 @@ def get_hp_config():
         # loss-balance bias. ABSOLUTE and under the deliver dir, because pod_run_model.sh brings
         # home only $ROOT/deliver/$MODEL. Unset (the default) writes nothing; training is unchanged.
         'trajectory_log_path': '/workspace/deliver/calm_ranker/trajectory.csv',
+        # ⛔ SMOKE RUN 2 ONLY (#729, 2026-12-03; views-hydranet PR #680, 0.1.12). Each of the six
+        # task losses is divided by its own mean over 10 forward-only dry lessons before
+        # training (RotoGrad's recipe), and the trajectory CSV gains each task's gradient norm
+        # on the SHARED weights. The lesson count (30) is NOT set here: the pod runs
+        # `pod_run_model.sh --rehearsal 30`, which patches only the pod's clone.
+        'loss_normalization': 'initial',
+        'loss_normalization_lessons': 10,
+        'trajectory_shared_grad_probe': True,
         'total_lessons': 300,
         'max_ratio': 0.95,
         'min_ratio': 0.05,
