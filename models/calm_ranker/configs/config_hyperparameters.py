@@ -49,7 +49,9 @@ def get_hp_config():
         'output_channels': 1,
         'weight_init': 'xavier_norm',
         # gated forecast (gate x body); all-cell body
-        'body': 'listwise_softplus_point',
+        # ⛔ SMOKE RUN 4 ONLY (views-hydranet 0.1.14, PR #683): the same listwise loss with log gain
+        # (level r weighted r, not 2^r - 1), so the few huge cells no longer dominate.
+        'body': 'listwise_loggain_softplus_point',
         'forecast_composition': 'self_zeroed',
         # #465: 0.5 fired on 3-6x too few cells (views-hydranet M75). Measured calibrated τ for
         # this model was 0.26; set BELOW it on purpose — the platform undershoots fatalities
