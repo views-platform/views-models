@@ -73,3 +73,11 @@ def test_step1_is_the_manifests_first_month_from_the_sequence_directory(tmp_path
     assert sorted(p.origin_index.unique()) == [0, 1] and sorted(p.origin_month.unique()) == [456, 457]
     assert len(p) == 2 * 2 * 2          # origins x targets x cells, step 1 only
     assert sorted(t.month_id.unique()) == [457, 458] and len(t) == 4
+
+
+def test_the_fingerprint_records_the_files_sha256_but_the_watcher_does_not_compare_it(tmp_path):
+    """The prereg records each pull's sha256; equal content written to different bytes must not alarm."""
+    _raw(tmp_path / "a", 2.0)
+    line = _fingerprint(tmp_path / "a")
+    assert "file_sha256=" in line and len(line.split("file_sha256=")[1]) == 64
+    assert "sed 's/ file_sha256=.*//'" in (HERE / "watch_pods.sh").read_text()

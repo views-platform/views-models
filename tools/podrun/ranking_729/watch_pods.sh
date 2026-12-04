@@ -17,7 +17,7 @@ while :; do
     echo "$last" | grep -qE "Z DONE$" || all_done=0
   done < "$PODS"
   ls "$HERE"/*/*/DATA_FINGERPRINT.txt 2>/dev/null | while read -r f; do echo "$(basename "$(dirname "$f")"): $(cat "$f")"; done > "$HERE/FINGERPRINTS.txt"
-  n=$(cut -d: -f2- "$HERE/FINGERPRINTS.txt" | sort -u | grep -c .)
+  n=$(cut -d: -f2- "$HERE/FINGERPRINTS.txt" | sed 's/ file_sha256=.*//' | sort -u | grep -c .)
   if [ "$n" -gt 1 ]; then echo "$(date +%FT%T) DATA DIFFERS ACROSS MODELS:" >> "$HERE/ALERT.txt"; cat "$HERE/FINGERPRINTS.txt" >> "$HERE/ALERT.txt"; fi
   [ $all_done = 1 ] && { echo "all pods DONE"; exit 0; }
   [ "$n" -gt 1 ] && { echo "DATA DIFFERS ACROSS MODELS — see ALERT.txt"; exit 2; }
