@@ -23,7 +23,10 @@ def get_meta_config():
         # ============================================================
         # diagnostic settings
         # ============================================================
-        "diagnostic_visualizations": False,  # was False
+        # ON for the #729 real run (Simon, 2026-12-04): the plots caught the flat ranking loss
+        # and the loss-balance asymmetry in the smoke runs. Plotting only; training numbers are
+        # unchanged, but it runs ~30% slower and writes a few thousand PNGs per model.
+        "diagnostic_visualizations": True,
 
         # ============================================================
         # evaluation settings 
