@@ -23,7 +23,8 @@ def get_meta_config():
         # ============================================================
         # diagnostic settings
         # ============================================================
-        "diagnostic_visualizations": False,  # was False
+        # SMOKE RUN ONLY (Simon, 2026-12-02: plots for every smoke run). Plotting only.
+        "diagnostic_visualizations": True,
 
         # ============================================================
         # evaluation settings 
