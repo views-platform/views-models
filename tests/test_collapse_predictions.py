@@ -366,3 +366,38 @@ def test_a_refused_run_leaves_no_parquets_behind(tmp_path):
     with pytest.raises(CollapseError):
         convert_model(model, out_dir=out)
     assert list(out.iterdir()) == [], f"a refused run left files behind: {sorted(out.iterdir())}"
+
+
+def _manifest(model: Path, quantities: dict) -> None:
+    d = model / "data" / "generated" / "predictions_calibration_20260101_000000"
+    d.mkdir(parents=True, exist_ok=True)
+    (d / "emission_manifest.json").write_text(__import__("json").dumps({"quantities": quantities}))
+
+
+def test_a_target_the_manifest_declares_a_score_is_not_held_to_the_count_floor(tmp_path):
+    """#729: a ranker's lr_* are raw scores (views-hydranet >= 0.1.16 labels them 'score').
+
+    A score has no count scale, so a small one is not evidence of log1p leakage.
+    """
+    model = tmp_path / "m"
+    _origin_with(model, 0, sb=2.0, ns=1.5, os_=0.7)
+    _manifest(model, {"lr_sb_best": "score", "lr_ns_best": "score", "lr_os_best": "score"})
+    assert len(convert_model(model, out_dir=tmp_path / "out")) == 1
+
+
+def test_a_forecast_label_keeps_the_floor(tmp_path):
+    """Only 'score' lifts the check: a manifest saying 'forecast' (every 0.1.15 run) still refuses."""
+    model = tmp_path / "m"
+    _origin_with(model, 0, sb=900.0, ns=900.0, os_=5.0)
+    _manifest(model, {"lr_sb_best": "forecast", "lr_ns_best": "forecast", "lr_os_best": "forecast"})
+    with pytest.raises(CollapseError, match="pred_lr_os_best"):
+        convert_model(model, out_dir=tmp_path / "out")
+
+
+def test_one_score_target_does_not_lift_the_floor_for_its_siblings(tmp_path):
+    """The exemption is per target: a count target next to a score target is still checked."""
+    model = tmp_path / "m"
+    _origin_with(model, 0, sb=0.5, ns=5.0, os_=900.0)
+    _manifest(model, {"lr_sb_best": "score", "lr_ns_best": "forecast", "lr_os_best": "forecast"})
+    with pytest.raises(CollapseError, match="pred_lr_ns_best"):
+        convert_model(model, out_dir=tmp_path / "out")
