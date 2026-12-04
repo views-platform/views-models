@@ -319,3 +319,50 @@ def test_mutation_duplicate_identifier_rows_are_refused(origin):
         np.savez(d / "identifiers.npz", time=month, unit=unit)
     with pytest.raises(CollapseError, match="duplicate"):
         collapse_origin(origin)
+
+
+def _origin_with(model: Path, index: int, sb: float, ns: float, os_: float) -> None:
+    o = model / "data" / "generated" / "predictions_calibration_20260101_000000" / f"origin_{index}"
+    for target, value in (("lr_sb_best", sb), ("lr_ns_best", ns), ("lr_os_best", os_)):
+        _write_target(o, target, np.full((ROWS, DRAWS), value))
+
+
+def test_a_small_origin_is_not_refused_when_another_origin_proves_count_space(tmp_path):
+    """views-models#777. calm_counter's os reached only 6.83 in origin 0 but 9.41 in origin 12.
+
+    Being left in log1p space is a property of the code path, so it holds in every origin of a
+    run or in none. One origin above the floor proves the target is in count space for the whole
+    run, and the small origin is then an honest small forecast, not a corrupted one.
+    """
+    model = tmp_path / "m"
+    _origin_with(model, 0, sb=900.0, ns=900.0, os_=6.83)
+    _origin_with(model, 1, sb=900.0, ns=900.0, os_=9.41)
+    written = convert_model(model, out_dir=tmp_path / "out")
+    assert [p.name for p in written] == [
+        "predictions_calibration_20260101_000000_00.parquet",
+        "predictions_calibration_20260101_000000_01.parquet",
+    ]
+
+
+def test_a_target_below_the_floor_in_every_origin_is_still_refused(tmp_path):
+    """The run-level check must not have become a weaker check: log1p in all origins still fails."""
+    model = tmp_path / "m"
+    _origin_with(model, 0, sb=900.0, ns=6.8, os_=900.0)
+    _origin_with(model, 1, sb=900.0, ns=7.2, os_=900.0)
+    with pytest.raises(CollapseError, match="pred_lr_ns_best"):
+        convert_model(model, out_dir=tmp_path / "out")
+
+
+def test_a_refused_run_leaves_no_parquets_behind(tmp_path):
+    """Nothing is written until the whole run has passed, so a refusal cannot leave a partial set
+    that a 13-parquet count or a downstream reader would mistake for a result."""
+    model = tmp_path / "m"
+    _origin_with(model, 0, sb=900.0, ns=900.0, os_=900.0)   # healthy origin, collapsed first
+    _origin_with(model, 1, sb=900.0, ns=900.0, os_=900.0)
+    for i in (0, 1):                                          # os in log1p space in every origin
+        o = model / "data" / "generated" / "predictions_calibration_20260101_000000" / f"origin_{i}"
+        _write_target(o, "lr_os_best", np.full((ROWS, DRAWS), 5.0))
+    out = tmp_path / "out"
+    with pytest.raises(CollapseError):
+        convert_model(model, out_dir=out)
+    assert list(out.iterdir()) == [], f"a refused run left files behind: {sorted(out.iterdir())}"

@@ -39,6 +39,8 @@ from __future__ import annotations
 
 import argparse
 import math
+import shutil
+import tempfile
 from pathlib import Path
 
 import numpy as np
@@ -81,6 +83,15 @@ DEFAULT_AGGREGATE_METHOD = "arithmetic_mean"
 #: count-space forecast whose largest value is 5 is still falsely refused here. If that case
 #: arrives, the answer is a different discriminator — integrality of the draws, or agreement
 #: with the gate — not a lower number on this line.
+#:
+#: ⚠️ THE UNIT IS THE RUN, NOT THE ORIGIN (views-models#777). A target left in log1p space is a
+#: property of the code path that emitted it — one scaler, one registry, one run — so it is in
+#: log1p space in EVERY origin or in none. Checking each origin on its own refused a healthy
+#: run: calm_counter (2026-12-02) had a largest collapsed `pred_lr_os_best` of 6.83 in origin 0
+#: but 9.41 in origin 12, while its raw draws reached 33.9, a value no log1p frame can hold. The
+#: maximum over all origins of a run is what the hypothesis constrains, so that is what is
+#: tested. The residual limit above still holds for a target that stays below the floor in
+#: every origin.
 MIN_PLAUSIBLE_MAX = 9.0
 
 
@@ -255,15 +266,33 @@ def convert_model(
     destination = out_dir if out_dir is not None else generated
     destination.mkdir(parents=True, exist_ok=True)
 
-    written: list[Path] = []
-    for origin in origins:
-        index = int(origin.name.split("_")[1])
-        frame = collapse_origin(origin, targets, aggregate_method)
-        _check_scale(frame, origin, min_plausible_max)
-        path = destination / f"predictions_{run_type}_{timestamp}_{index:02d}.parquet"
-        frame.to_parquet(path, index=False)
-        written.append(path)
-    return written
+    # Every origin is collapsed into a staging directory first, and nothing reaches
+    # `destination` until the scale check has passed over the WHOLE run (#777). A refusal
+    # therefore leaves no parquets behind, which is what the runner's 13-parquet count relies on.
+    staging = Path(tempfile.mkdtemp(prefix=".collapse_staging_", dir=destination))
+    try:
+        run_max: dict[str, float] = {}
+        staged: list[tuple[Path, Path]] = []
+        for origin in origins:
+            index = int(origin.name.split("_")[1])
+            frame = collapse_origin(origin, targets, aggregate_method)
+            for col in (c for c in frame.columns if c.startswith("pred_")):
+                run_max[col] = max(run_max.get(col, -math.inf), float(frame[col].max()))
+            name = f"predictions_{run_type}_{timestamp}_{index:02d}.parquet"
+            frame.to_parquet(staging / name, index=False)
+            staged.append((staging / name, destination / name))
+        _check_scale(
+            pd.DataFrame({col: [hi] for col, hi in run_max.items()}),
+            Path(f"{source} (all {len(origins)} origins)"),
+            min_plausible_max,
+        )
+        written: list[Path] = []
+        for tmp, final in staged:
+            tmp.replace(final)
+            written.append(final)
+        return written
+    finally:
+        shutil.rmtree(staging, ignore_errors=True)
 
 
 def main(argv: list[str] | None = None) -> int:
