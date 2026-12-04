@@ -1,5 +1,6 @@
-# >=0.1.11: the first release with the single `body` setting (views-hydranet #633,
-# ADR-081) that this config writes; 0.1.10 refuses it. Floored identically in BOTH
-# arms, because a matched pair must install the same code (#738).
-views-hydranet>=0.1.11,<0.2.0
+# >=0.1.14: the first release with the ranker's `listwise_loggain_softplus_point` body;
+# 0.1.13 refuses the name. Both arms also set `loss_normalization` (needs >=0.1.12; 0.1.11
+# silently ignores it, views-hydranet#681). Floored identically in BOTH arms, because a
+# matched pair must install the same code (#738).
+views-hydranet>=0.1.14,<0.2.0
 views-datafactory>=1.9.0,<2.0.0
