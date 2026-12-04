@@ -38,6 +38,7 @@ before COLLAPSE, so the mean is taken in count space. A better point estimate ex
 from __future__ import annotations
 
 import argparse
+import json
 import math
 import shutil
 import tempfile
@@ -208,6 +209,15 @@ def collapse_origin(
     return frame
 
 
+def _score_targets(source: Path) -> set[str]:
+    """Targets the run's emission manifest labels 'score'. Empty when there is no manifest."""
+    manifest = source / "emission_manifest.json"
+    if not manifest.is_file():
+        return set()
+    quantities = json.loads(manifest.read_text()).get("quantities", {})
+    return {target for target, quantity in quantities.items() if quantity == "score"}
+
+
 def _check_scale(frame: pd.DataFrame, origin_dir: Path, min_plausible_max: float) -> None:
     """Refuse a target whose magnitude says it never left log1p space.
 
@@ -281,8 +291,17 @@ def convert_model(
             name = f"predictions_{run_type}_{timestamp}_{index:02d}.parquet"
             frame.to_parquet(staging / name, index=False)
             staged.append((staging / name, destination / name))
+        # A target the run's own emission manifest declares a SCORE (a ranking body's raw
+        # output, views-hydranet >= 0.1.16) is not a count, so "is it still in log1p space?" has
+        # no meaning for it and the count-scale floor is not applied. Read from the manifest the
+        # run wrote, never inferred from the body's name (#729). No manifest, or any other
+        # quantity, keeps the check.
+        scores = _score_targets(source)
         _check_scale(
-            pd.DataFrame({col: [hi] for col, hi in run_max.items()}),
+            pd.DataFrame({
+                col: [hi] for col, hi in run_max.items()
+                if col.removeprefix("pred_") not in scores
+            }),
             Path(f"{source} (all {len(origins)} origins)"),
             min_plausible_max,
         )
