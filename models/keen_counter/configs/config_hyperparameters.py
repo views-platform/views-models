@@ -5,13 +5,16 @@
 # tests/test_roster_conformance.py like the rest. No exemption remains.
 
 
+from pathlib import Path
+
+
 def get_hp_config():
     """
     One arm of the #729 ranking experiment: a `*_counter` (count model) or a `*_ranker`
     (pgm, datafactory, global `land`). Both arms carry this docstring word for word.
 
     ⛔ THE FORECAST IS THE BODY ALONE, NOT GATE x BODY. The body is a point body
-    (`mse_softplus_point` in the count model, `listwise_softplus_point` in the ranker), and
+    (`mse_softplus_point` in the count model, `listwise_loggain_softplus_point` in the ranker), and
     views-hydranet composes a gate only into a distribution body (ADR-069; its config check
     refuses any other composition on a point body). So `forecast_composition` is
     `self_zeroed` and what the model forecasts is the body's output. The gate (the
@@ -102,6 +105,20 @@ def get_hp_config():
         # the FIRST lesson of a cold two-lesson smoke run, which carries warm-up and is not
         # representative of the other 299. config_sweep.py keeps its own, smaller budget on
         # purpose — a sweep explores, it does not produce a deliverable.
+        # ── loss balance and its measurement (#729, Simon 2026-12-04) ── IDENTICAL IN BOTH ARMS.
+        # Each of the six task losses is divided by its own mean over 10 forward-only dry
+        # lessons before training. Kept although smoke run 6 showed the count model's body
+        # then pulls ~7x less on the shared trunk than the ranker's (0.03 vs ~0.22, lessons
+        # 50-300): its early MSE is a near-constant offset that the divisor freezes in. That
+        # imbalance is stated as a limit of the experiment, not fixed (Simon's decision).
+        'loss_normalization': 'initial',
+        'loss_normalization_lessons': 10,
+        # The per-lesson trajectory CSV, with each task's gradient norm on the shared
+        # weights, so the ratio above is reported beside the results for both arms. The path
+        # is derived from this file, so it is the same text in both arms and works off a pod;
+        # the pod wrapper copies it home. Writing it changes nothing in training.
+        'trajectory_log_path': str(Path(__file__).resolve().parents[1] / 'data' / 'generated' / 'trajectory.csv'),
+        'trajectory_shared_grad_probe': True,
         'total_lessons': 300,
         'max_ratio': 0.95,
         'min_ratio': 0.05,

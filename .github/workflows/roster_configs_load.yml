@@ -30,7 +30,8 @@ name: Roster Configs Load
 # #460). A released version tracks what the models actually install. Keep the ==pin
 # below in step with the 8 models' `views-hydranet~=` floor when either moves: 0.1.0 at
 # #462 (2026-09-15), 0.1.1 at #484 (2026-09-19, require_cuda), 0.1.11 at #746 (the `body`
-# setting; this job goes red until 0.1.11 is on PyPI, which is why #746 merges after it).
+# setting; this job goes red until 0.1.11 is on PyPI, which is why #746 merges after it),
+# 0.1.14 at #729 (the ranker's log-gain body and loss_normalization; 0.1.13 refuses them).
 on:
   push:
     branches: [main, development]
@@ -51,7 +52,7 @@ jobs:
         run: |
           pip install pytest "numpy<3" "pydantic>=2,<3"
           pip install torch --index-url https://download.pytorch.org/whl/cpu
-          pip install --no-deps "views-hydranet==0.1.11"
+          pip install --no-deps "views-hydranet==0.1.14"
 
       - name: Roster configs load — every member constructs through HydraNetConfig
         run: pytest tests/test_roster_configs_load.py -v

@@ -670,13 +670,18 @@ def test_a_package_is_declared_the_same_way_everywhere():
                               "(tight_canvas, tight_sailcloth): 1.6.0 is the first release "
                               "with NeighbourhoodConflictology",
         },
-        #: ⛔ ALSO A CAPABILITY FLOOR. 0.1.11 is the first release with the single `body`
-        #: setting (views-hydranet #633, ADR-081) that every HydraNet config here now writes;
-        #: 0.1.10 refuses it. One floor for all 37 since views-models#746, so the two arms of the
-        #: #729 ranking pair also install the same code, as a matched pair must.
+        #: ⛔ ALSO A CAPABILITY FLOOR, in two groups. 0.1.11 is the first release with the
+        #: single `body` setting (views-hydranet #633, ADR-081) that every HydraNet config here
+        #: writes. The ten #729 ranking-pair arms need 0.1.14: the ranker's log-gain body is
+        #: refused by 0.1.13, and both arms' `loss_normalization` is silently ignored by 0.1.11
+        #: (views-hydranet#681). Both arms of each pair carry the same floor, so the pair
+        #: installs the same code.
         "views-hydranet": {
-            "<0.2.0,>=0.1.11": "all 37 HydraNet sources: 0.1.11 is the first release that "
-                               "reads the `body` setting (views-models#746)",
+            "<0.2.0,>=0.1.11": "the 27 HydraNet sources outside the #729 ranking pair: 0.1.11 "
+                               "is the first release that reads the `body` setting (#746)",
+            "<0.2.0,>=0.1.14": "the ten #729 ranking-pair arms "
+                               "({calm,keen,mellow,nimble,quiet}_{counter,ranker}): the "
+                               "log-gain ranker body and loss_normalization",
         },
     }
 

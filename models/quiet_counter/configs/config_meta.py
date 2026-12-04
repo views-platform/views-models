@@ -31,7 +31,7 @@ def get_meta_config():
         # ⛔ THESE THREE ARE MAGNITUDE METRICS AND THEY ARE VOID ON THE `*_ranker` ARM —
         # not weak, void. Under the listwise objective the score is translation-invariant
         # (Bai2023 Prop. 1): it fits ORDER and leaves LEVEL unconstrained, and
-        # its point body (`listwise_softplus_point`) then writes that arbitrarily-scaled score out as
+        # its point body (`listwise_loggain_softplus_point`) then writes that arbitrarily-scaled score out as
         # if it were a fatality count. So CRPS / QS / MCR / coverage / calibration on a ranker
         # are confident numbers about nothing. Only RANK readouts are valid there — PAI@k,
         # NDCG@k, the AUC-over-cut-point curve, pairwise concordance (views-hydranet's
