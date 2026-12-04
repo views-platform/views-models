@@ -672,7 +672,8 @@ def test_a_package_is_declared_the_same_way_everywhere():
         },
         #: ⛔ ALSO A CAPABILITY FLOOR, in two groups. 0.1.11 is the first release with the
         #: single `body` setting (views-hydranet #633, ADR-081) that every HydraNet config here
-        #: writes. The ten #729 ranking-pair arms need 0.1.15: it is the first release in which
+        #: writes. The ten #729 ranking-pair arms need 0.1.16, whose manifest labels a ranker's
+        #: output 'score' (views-hydranet#685); 0.1.15 is the first release in which
         #: a ranking body emits its raw score instead of expm1(score), which overflowed to +inf;
         #: 0.1.13 refuses the log-gain body, and 0.1.11 silently ignores `loss_normalization`
         #: (views-hydranet#681). Both arms of each pair carry the same floor, so the pair
@@ -680,9 +681,9 @@ def test_a_package_is_declared_the_same_way_everywhere():
         "views-hydranet": {
             "<0.2.0,>=0.1.11": "the 27 HydraNet sources outside the #729 ranking pair: 0.1.11 "
                                "is the first release that reads the `body` setting (#746)",
-            "<0.2.0,>=0.1.15": "the ten #729 ranking-pair arms "
+            "<0.2.0,>=0.1.16": "the ten #729 ranking-pair arms "
                                "({calm,keen,mellow,nimble,quiet}_{counter,ranker}): the "
-                               "ranker's raw-score emit, its log-gain body and "
+                               "ranker's raw-score emit and its 'score' label, its log-gain body and "
                                "loss_normalization",
         },
     }

@@ -1,8 +1,10 @@
-# >=0.1.15: the first release in which a ranking body emits its RAW SCORE in lr_* instead
+# >=0.1.16: its emission manifest labels a ranker's lr_* 'score' (views-hydranet#685), which
+# tools/collapse reads to keep its count check off scores (#785).
+# 0.1.15 was the first release in which a ranking body emits its RAW SCORE in lr_* instead
 # of expm1(score), which overflowed to +inf in float32 (#729 smoke run 1). 0.1.14 brought
 # the ranker's `listwise_loggain_softplus_point` body (0.1.13 refuses the name), and both
 # arms set `loss_normalization` (needs >=0.1.12; 0.1.11 silently ignores it,
 # views-hydranet#681). Floored identically in BOTH arms, because a matched pair must
 # install the same code (#738).
-views-hydranet>=0.1.15,<0.2.0
+views-hydranet>=0.1.16,<0.2.0
 views-datafactory>=1.9.0,<2.0.0
