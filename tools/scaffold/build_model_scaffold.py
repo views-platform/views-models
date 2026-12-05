@@ -233,7 +233,10 @@ class ModelScaffoldBuilder:
             model_conventions.queryset_source(self._model.model_name, self._model_level)
         )
         (self._model.model_dir / "main.py").write_text(model_conventions.main_source(self.manager_import))
-        template_run_sh.generate(script_path=self._model.model_dir / "run.sh", package_name=self.package_name)
+        run_sh = self._model.model_dir / "run.sh"
+        template_run_sh.generate(script_path=run_sh, package_name=self.package_name)
+        run_sh.write_text(model_conventions.stamp_run_sh(run_sh.read_text()))
+        run_sh.chmod(0o755)   # tests/test_run_sh_portability.py: every run.sh is executable
         Path(self.requirements_path).write_text(model_conventions.requirements_source(self.package_name, floor))
 
         print(

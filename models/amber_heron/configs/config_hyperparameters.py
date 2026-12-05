@@ -14,6 +14,10 @@ def get_hp_config():
         "steps": list(range(1, 37)),
         "time_steps": 36,
         "n_samples": 128,
+        # The posterior width the pipeline reads for a prediction_frame model
+        # (tests/test_pfe_production_readiness.py), declared beside Dhurb's own `n_samples`
+        # exactly as ashen_condor does. ⚠️ views-dhurb to confirm it tolerates the extra key.
+        "n_posterior_samples": 128,
         "seed": 42,
         "skip_predictions_delivery": True,
         "min_positive_rows": 30,
