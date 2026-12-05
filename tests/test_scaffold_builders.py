@@ -472,10 +472,27 @@ class TestScaffoldOutputMeetsTheRepositorysRules:
 
     @staticmethod
     def _load(path):
+        """Execute a generated config. views-datafactory is stubbed, because CI does not install
+        it and the descriptor only reads one URL from it. Executing beats matching words."""
         import importlib.util
-        spec = importlib.util.spec_from_file_location(f"probe_{path.stem}", path)
-        module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
+        import sys
+        import types
+        inserted = "datafactory_query" not in sys.modules
+        if inserted:
+            stub = types.ModuleType("datafactory_query")
+            defaults = types.ModuleType("datafactory_query.defaults")
+            defaults.DEFAULT_REMOTE = types.SimpleNamespace(zarr_url="stub://zarr")
+            stub.defaults = defaults
+            sys.modules["datafactory_query"] = stub
+            sys.modules["datafactory_query.defaults"] = defaults
+        try:
+            spec = importlib.util.spec_from_file_location(f"probe_{path.stem}", path)
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+        finally:
+            if inserted:   # never leak the stub into other tests' importorskip
+                sys.modules.pop("datafactory_query", None)
+                sys.modules.pop("datafactory_query.defaults", None)
         return module
 
     def test_the_windows_are_meta_partitions_json(self, scaffolded):
