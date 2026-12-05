@@ -4,17 +4,15 @@ import logging
 from views_pipeline_core.templates.model import (
     template_config_maturity,
     template_config_hyperparameters,
-    template_config_queryset,
     template_config_meta,
     template_config_sweep,
-    template_config_partitions,
-    template_main,
     template_run_sh,
-    template_requirement_txt
 )
 from views_pipeline_core.managers.model import ModelPathManager
 from views_pipeline_core.managers.ensemble import EnsemblePathManager
 from views_pipeline_core.managers.package import PackageManager
+
+from tools.scaffold import model_conventions
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
@@ -146,16 +144,17 @@ class ModelScaffoldBuilder:
         Generates various model configuration and script files required for the model.
 
         This method performs the following steps:
-        1. Checks if the model directory exists. If not, raises a FileNotFoundError.
-        2. Prompts the user to input the algorithm of the model.
-        3. Generates the `config_maturity.py` script (maturity: candidate).
-        4. Generates the `config_hyperparameters.py` script.
-        5. Generates the queryset configuration script.
-        6. Generates the `config_meta.py` script with model name and algorithm.
-        7. Generates the `config_sweep.py` script with model name and algorithm.
-        8. Generates the `config_partitions.py` script.
-        9. Generates the main script for the model.
-        10. Reminds the user to update the queryset file.
+        1. Checks that the model directory exists; raises FileNotFoundError if not.
+        2. Writes `config_maturity.py` (maturity: candidate).
+        3. Asks for the algorithm, the level (cm or pgm), the architecture package, and the
+           manager to import. The manager is offered as derived from the package name. When
+           the package has no readable release tag, it also asks for the version floor.
+        4. Writes `config_hyperparameters.py`, `config_sweep.py` and `config_meta.py` from the
+           pipeline-core templates, and sets the level in `config_meta.py`.
+        5. Writes `config_partitions.py` (windows from `meta/partitions.json`),
+           `config_queryset.py` (a views-datafactory descriptor), `main.py` (the chosen
+           manager) and `requirements.txt` (a range) from this repo's conventions
+           (tools/scaffold/model_conventions.py, #788). Then writes `run.sh` from its template.
 
         Args:
             input_fn: Callable for user prompts. Defaults to builtin input().
@@ -183,40 +182,67 @@ class ModelScaffoldBuilder:
                 "Enter the algorithm of the model (e.g. XGBModel, LightGBMModel, HurdleModel, HydraNet): "
             )
         )
-        template_config_hyperparameters.generate(
-            script_path=self._model.configs / "config_hyperparameters.py",
-        )
-        template_config_queryset.generate(
-            script_path=self._model.queryset_path,
-            model_name=self._model.model_name,
-        )
-        template_config_meta.generate(
-            script_path=self._model.configs / "config_meta.py",
-            model_name=self._model.model_name,
-            model_algorithm=self._model_algorithm,
-        )
-        template_config_sweep.generate(
-            script_path=self._model.configs / "config_sweep.py",
-            model_name=self._model.model_name,
-            model_algorithm=self._model_algorithm,
-        )
-        template_config_partitions.generate(script_path=self._model.configs / "config_partitions.py")
-        template_main.generate(script_path=self._model.model_dir / "main.py")
+        # #788: the level, the package, its manager and its release floor are asked for FIRST,
+        # so every file below is written from the answers and from this repository's own
+        # sources (tools/scaffold/model_conventions.py), not from views-pipeline-core's
+        # templates for the four files whose conventions belong to views-models.
+        self._model_level = str(input_fn(f"Enter the level of the model {sorted(model_conventions.LEVELS)}: ")).strip()
+        while self._model_level not in model_conventions.LEVELS:
+            logging.error(f"Invalid level. Use one of {sorted(model_conventions.LEVELS)}.")
+            self._model_level = str(input_fn(f"Enter the level of the model {sorted(model_conventions.LEVELS)}: ")).strip()
 
         self.package_name = str(input_fn("Enter the name of the architecture package: "))
         while not PackageManager.validate_package_name(self.package_name):
             error = "Invalid input. Please use the format 'views-packagename' in lowercase, e.g., 'views-stepshifter'."
             logging.error(error)
             self.package_name = str(input_fn("Enter the name of the architecture package: "))
-        template_run_sh.generate(script_path=self._model.model_dir / "run.sh", package_name=self.package_name)
-        try:
-            _latest_package_release_version = get_version_fn(self.package_name)
-        except Exception as e:
-            logging.error(f"Error fetching latest release version for {self.package_name}: {e}. Using default version 0.1.0.")
-            _latest_package_release_version = None
-        template_requirement_txt.generate(script_path=self.requirements_path, package_name=self.package_name, package_version_range=_latest_package_release_version)
 
-        print(f"\033[91m\033[1mRemember to update the queryset file at {self._model.queryset_path}!\033[0m")
+        derived = model_conventions.default_manager_import(self.package_name)
+        answer = str(input_fn(f"Manager to import [{derived}] (Enter to accept): ")).strip()
+        self.manager_import = answer or derived
+
+        try:
+            latest = get_version_fn(self.package_name)
+        except Exception as e:
+            logging.error(f"Could not read {self.package_name}'s release tags: {e}.")
+            latest = None
+        floor = latest if latest and model_conventions.RELEASE_VERSION.match(str(latest)) else None
+        while floor is None:
+            # No release tag (or none readable): ASK, never silently write 0.1.0 (#788).
+            answer = str(input_fn(f"{self.package_name} has no readable release tag. Enter its minimum version (X.Y.Z): ")).strip()
+            floor = answer if model_conventions.RELEASE_VERSION.match(answer) else None
+
+        configs = self._model.configs
+        template_config_hyperparameters.generate(script_path=configs / "config_hyperparameters.py")
+        template_config_meta.generate(
+            script_path=configs / "config_meta.py",
+            model_name=self._model.model_name,
+            model_algorithm=self._model_algorithm,
+        )
+        meta = configs / "config_meta.py"
+        meta.write_text(model_conventions.set_meta_level(meta.read_text(), self._model_level))
+        template_config_sweep.generate(
+            script_path=configs / "config_sweep.py",
+            model_name=self._model.model_name,
+            model_algorithm=self._model_algorithm,
+        )
+        (configs / "config_partitions.py").write_text(
+            model_conventions.partitions_source(self._model.model_name)
+        )
+        Path(self._model.queryset_path).write_text(
+            model_conventions.queryset_source(self._model.model_name, self._model_level)
+        )
+        (self._model.model_dir / "main.py").write_text(model_conventions.main_source(self.manager_import))
+        template_run_sh.generate(script_path=self._model.model_dir / "run.sh", package_name=self.package_name)
+        Path(self.requirements_path).write_text(model_conventions.requirements_source(self.package_name, floor))
+
+        print(
+            f"\033[91m\033[1mStill model-specific (#788):\n"
+            f"  - the model's own features in {self._model.queryset_path}, and its hyperparameters\n"
+            f"  - register it: tests/test_algorithm_coherence.py (algorithm -> package),\n"
+            f"    tests/test_requirements_hygiene.py (the sources declaring views-pipeline-core),\n"
+            f"    tests/test_data_source_catalog.py (the datafactory source count)\033[0m"
+        )
 
     def assess_model_directory(self) -> dict:
         """
