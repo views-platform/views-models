@@ -2,7 +2,7 @@
 
 **Status:** Active
 **Owner:** Project maintainers
-**Last reviewed:** 2026-12-05 (#788)
+**Last reviewed:** 2026-12-05 (#788, #789)
 **Related ADRs:** ADR-001, ADR-002, ADR-009
 
 ---
@@ -34,7 +34,7 @@ Located in: `tools/scaffold/build_model_scaffold.py`
   - `config_queryset.py` as a views-datafactory descriptor (cm: `land_gaul`, pgm: `land`), never viewser;
   - `main.py` importing the chosen manager;
   - `requirements.txt` with the engine as a range, first, then the shared pipeline-core and datafactory lines
-- Generates `run.sh` from its template
+- Generates `run.sh` from its template, then stamps the `# GENERATED — do not edit by hand.` header after the shebang and makes it executable. tests/test_run_sh_portability.py requires both of every scaffolded launcher, and the pipeline-core template emits neither (#789)
 - Guarantee: a freshly scaffolded model passes the repo's structure, partition, requirement and catalog tests once it is registered (algorithm mapping, pipeline-core declaration list, data-source count). The builder names those three registrations when it finishes
 - Creates `README.md` with model name and creation date
 - Assesses directory completeness via `assess_model_directory()`
