@@ -200,12 +200,13 @@ class TestModelScaffoldBuilderFunctional:
         # requirements_path is normally set by build_model_directory()
         builder.requirements_path = builder._model.model_dir / "requirements.txt"
 
-        responses = iter(["XGBModel", "views-stepshifter"])
+        # algorithm, level, package, manager (Enter = the derived default) — #788
+        responses = iter(["XGBModel", "pgm", "views-stepshifter", ""])
         def mock_input(prompt):
             return next(responses)
 
         def mock_version(package_name):
-            return ">=1.0.0,<2.0.0"
+            return "1.0.2"
 
         builder.build_model_scripts(
             input_fn=mock_input,
@@ -226,7 +227,8 @@ class TestModelScaffoldBuilderFunctional:
         # requirements_path is normally set by build_model_directory()
         builder.requirements_path = builder._model.model_dir / "requirements.txt"
 
-        responses = iter(["XGBModel", "views-stepshifter"])
+        # algorithm, level, package, manager, and — because no tag can be read — the floor
+        responses = iter(["XGBModel", "pgm", "views-stepshifter", "", "0.1.0"])
 
         def mock_version(package_name):
             raise ConnectionError("No network")
@@ -434,3 +436,89 @@ class TestPackageScaffoldBuilderStructure:
     def test_main_block_validates_package_name(self):
         """The __main__ block must validate package names before proceeding."""
         assert "validate_package_name" in self.source
+
+
+# ---------------------------------------------------------------------------
+# #788: the OUTPUT, checked against this repository's own rules
+# ---------------------------------------------------------------------------
+
+@pytest.mark.red
+class TestScaffoldOutputMeetsTheRepositorysRules:
+    """What a freshly scaffolded model contains, not how the builder got there.
+
+    The builder's other tests check its mechanics (injected input, directories). None looked at
+    what it wrote, so its output drifted from the repo's conventions with every test green
+    (#788): a viewser queryset, last year's windows, an exact pin. These scaffold a probe model
+    with scripted answers and check the files against the repo's own sources and rules.
+    """
+
+    @pytest.fixture(autouse=True)
+    def _skip_without_vpc(self):
+        pytest.importorskip("views_pipeline_core")
+        pytest.importorskip("views_pipeline_core.templates.ensemble.template_config_modelset")
+
+    @pytest.fixture
+    def scaffolded(self, tmp_path, monkeypatch):
+        from tools.scaffold.build_model_scaffold import ModelScaffoldBuilder
+        from views_pipeline_core.managers.model import ModelPathManager
+
+        monkeypatch.setattr(ModelPathManager, "_root", tmp_path)   # the #464 pattern
+        builder = ModelScaffoldBuilder("probe_model")
+        builder.build_model_directory()
+        answers = iter(["DhurbModel", "cm", "views-dhurb", "", "0.1.0"])
+        builder.build_model_scripts(input_fn=lambda prompt: next(answers),
+                                    get_version_fn=lambda package: None)   # no release tag yet
+        return builder._model.model_dir
+
+    @staticmethod
+    def _load(path):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location(f"probe_{path.stem}", path)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+
+    def test_the_windows_are_meta_partitions_json(self, scaffolded):
+        import json
+        canonical = json.loads((Path(__file__).resolve().parents[1] / "meta" / "partitions.json").read_text())
+        got = self._load(scaffolded / "configs" / "config_partitions.py").generate()
+        for run in ("calibration", "validation"):
+            for part in ("train", "test"):
+                assert tuple(got[run][part]) == tuple(canonical[run][part]), (run, part)
+        assert "ingester3" not in (scaffolded / "configs" / "config_partitions.py").read_text()
+
+    def test_the_queryset_is_a_datafactory_descriptor_never_viewser(self, scaffolded):
+        path = scaffolded / "configs" / "config_queryset.py"
+        import ast
+        # Read the IMPORTS, not the words: the docstring may say "viewser is not used".
+        tree = ast.parse(path.read_text())
+        imported = {a.name.split(".")[0] for n in ast.walk(tree) if isinstance(n, ast.Import) for a in n.names}
+        imported |= {(n.module or "").split(".")[0] for n in ast.walk(tree) if isinstance(n, ast.ImportFrom)}
+        assert "viewser" not in imported, imported
+        d = self._load(path).generate()
+        assert d["source"] == "views-datafactory"
+        assert d["loa"] == "country_month" and d["region"] == "land_gaul"
+        assert set(d["features"].values()) >= {"lr_sb_best", "lr_ns_best", "lr_os_best"}
+
+    def test_the_level_is_set_in_config_meta(self, scaffolded):
+        meta = self._load(scaffolded / "configs" / "config_meta.py").get_meta_config()
+        assert meta["level"] == "cm" and meta["algorithm"] == "DhurbModel"
+
+    def test_main_imports_the_derived_manager(self, scaffolded):
+        text = (scaffolded / "main.py").read_text()
+        assert "from views_dhurb.manager.dhurb_manager import DhurbManager" in text
+        compile(text, "main.py", "exec")
+
+    def test_the_requirement_is_a_range_and_the_engine_comes_first(self, scaffolded):
+        from packaging.requirements import Requirement
+        lines = [ln for ln in (scaffolded / "requirements.txt").read_text().splitlines() if ln and not ln.startswith("#")]
+        first = Requirement(lines[0])
+        assert first.name == "views-dhurb"
+        ops = {s.operator for s in first.specifier}
+        assert ops == {">=", "<"}, f"the engine must be declared as a range, got {first.specifier}"
+        for line in lines[1:]:
+            assert {s.operator for s in Requirement(line).specifier} == {">=", "<"}, line
+
+    def test_every_generated_config_imports(self, scaffolded):
+        for path in sorted((scaffolded / "configs").glob("config_*.py")):
+            self._load(path)
