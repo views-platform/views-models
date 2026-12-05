@@ -286,6 +286,9 @@ def test_environment_sharing_is_recorded_not_discovered():
         # 1 -> 2: un_crafd joined un_fao in this prefix (#333). Both install the same
         # views-postprocessing package, so sharing one environment is deliberate.
         "views-postprocessing": 2,
+        # views-dhurb: 1 on 2026-12-05, models/amber_heron (#789), the package's first source; alone
+        # in its prefix, so it inherits nothing from co-tenants (C-116).
+        "views-dhurb": 1,
         "views-graphdb": 1,
         #: `views-seldon: 1` and `views-faoapi: 1` REMOVED 2026-11-29 (#284) with
         #: `apis/seldon_api/` and `apis/un_fao/`. Each prefix had exactly one tenant — the

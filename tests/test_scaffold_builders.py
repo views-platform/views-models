@@ -539,3 +539,13 @@ class TestScaffoldOutputMeetsTheRepositorysRules:
     def test_every_generated_config_imports(self, scaffolded):
         for path in sorted((scaffolded / "configs").glob("config_*.py")):
             self._load(path)
+
+    def test_run_sh_is_stamped_and_executable(self, scaffolded):
+        """tests/test_run_sh_portability.py requires both of every scaffolded launcher (#789)."""
+        import os
+        from tests.test_run_sh_portability import CLONE_HEADER
+        run_sh = scaffolded / "run.sh"
+        text = run_sh.read_text()
+        assert text.startswith("#!") and CLONE_HEADER in text
+        assert text.count(CLONE_HEADER) == 1
+        assert os.access(run_sh, os.X_OK)
