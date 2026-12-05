@@ -16,7 +16,8 @@ def get_hp_config():
         "n_samples": 128,
         # The posterior width the pipeline reads for a prediction_frame model
         # (tests/test_pfe_production_readiness.py), declared beside Dhurb's own `n_samples`
-        # exactly as ashen_condor does. ⚠️ views-dhurb to confirm it tolerates the extra key.
+        # exactly as ashen_condor does. views-dhurb confirmed (2026-12-05) that DhurbModel ignores
+        # unknown top-level keys and never reads this one: its draws come from `n_samples` only.
         "n_posterior_samples": 128,
         "seed": 42,
         "skip_predictions_delivery": True,
