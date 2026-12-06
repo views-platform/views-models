@@ -34,6 +34,8 @@ ALGORITHM_TO_PACKAGE = {
     "TiDEModel": "views_r2darts2",
     "TSMixerModel": "views_r2darts2",
     "NHiTSModel": "views_r2darts2",
+    # views_dhurb algorithms (#789: the country-month hurdle model, amber_heron)
+    "DhurbModel": "views_dhurb",
     # views_baseline algorithms
     "MixtureBaseline": "views_baseline",
     "AverageModel": "views_baseline",

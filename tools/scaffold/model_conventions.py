@@ -210,3 +210,25 @@ def set_meta_level(meta_text: str, level: str) -> str:
     if len(pattern.findall(meta_text)) != 1:
         raise ValueError("config_meta.py does not contain exactly one commented level line")
     return pattern.sub(lambda m: f'{m.group(1)}"level": "{level}",', meta_text)
+
+
+#: Every scaffolded `run.sh` carries this header after its shebang (189 of them, byte-identical),
+#: and tests/test_run_sh_portability.py requires it. views-pipeline-core's template does not emit
+#: it (checked on 3.5.0, 3.6.0 and development @ 63384fa), so the builder writes it. Found
+#: building #789: the #788 fix had not covered run.sh.
+RUN_SH_HEADER = """# GENERATED — do not edit by hand.
+# Source: views_pipeline_core.templates.model.template_run_sh, applied by
+# tools/scaffold/build_model_scaffold.py. A fix made here reaches one model out of
+# 129; fix the template instead (views-models#310, views-pipeline-core#384).
+# The only intended per-model variable is `env_path`.
+"""
+
+
+def stamp_run_sh(run_sh_text: str) -> str:
+    """Insert RUN_SH_HEADER after the shebang of a freshly generated run.sh (once)."""
+    if RUN_SH_HEADER in run_sh_text:
+        return run_sh_text
+    first, sep, rest = run_sh_text.partition("\n")
+    if not first.startswith("#!"):
+        raise ValueError("run.sh does not start with a shebang")
+    return first + sep + RUN_SH_HEADER + rest
