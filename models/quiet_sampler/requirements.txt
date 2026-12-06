@@ -1,0 +1,4 @@
+# >=0.1.17: the first release with `dump_body_mean` (views-hydranet#690), which this NB arm
+# needs for its exact step-1 mean. It also carries everything the #729 pair needs (>=0.1.16).
+views-hydranet>=0.1.17,<0.2.0
+views-datafactory>=1.9.0,<2.0.0
