@@ -111,4 +111,7 @@ def test_the_split_is_what_the_catalog_says():
     # twin's and declares `source: "views-datafactory"`, differing from it only in the model name.
     # 106 -> 107 on 2026-12-05: models/amber_heron, views-dhurb's first model (#789). The #788
     # scaffold writes every new model's config_queryset.py as a views-datafactory descriptor.
-    assert dict(counts) == {VIEWSER: 77, DATAFACTORY: 107, SYNTHETIC: 6}, dict(counts)
+    # viewser 77 -> 96 on 2026-12-07: the nineteen views-skstepshifter cm models
+    # (`{grassy,mossy,rocky,sandy,simple,snowy}_*`). All nineteen use the viewser queryset
+    # `fatalities003_joint_broad`.
+    assert dict(counts) == {VIEWSER: 96, DATAFACTORY: 107, SYNTHETIC: 6}, dict(counts)
