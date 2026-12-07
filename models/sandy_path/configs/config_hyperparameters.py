@@ -9,10 +9,11 @@ def get_hp_config():
     """
     
     hyperparameters = {
+        "regression_targets": ["lr_ged_sb", "lr_ged_ns", "lr_ged_os"],
         "rng_seed": 42,
         "steps": [*range(1, 36 + 1, 1)],
         "time_steps": 36,
-        "pred_samples": 500,
+        "n_posterior_samples": 500,
         "draw_order": "sorted",
         "skip_predictions_delivery": True,
         "hurdle_strategy": "quantiles",
@@ -20,7 +21,7 @@ def get_hp_config():
         "train_months": "all",
         "extended_conflict_features": False,
         "parameters": {
-            # model_clf: LGBMClassifier — binary stage, P(lr_ged_sb > 0).
+            # model_clf: SkLGBMClassifier — binary stage, P(lr_ged_sb > 0).
             "clf": {
                 "boosting_type": "dart",
                 "n_estimators": 380,

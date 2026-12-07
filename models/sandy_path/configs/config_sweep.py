@@ -30,7 +30,7 @@ def get_sweep_config():
     # declared here. Fixed single-value entries pin the remaining choices.
     parameters_dict = {
         'hurdle_strategy': {'values': ['shares', 'quantiles']},
-        # clf: LGBMClassifier
+        # clf: SkLGBMClassifier
         'clf_boosting_type': {'values': ['dart']},
         'clf_n_estimators': {'values': [380]},
         'clf_learning_rate': {'values': [0.05]},

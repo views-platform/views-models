@@ -29,7 +29,7 @@ def get_sweep_config():
     # the flat keys into clf/reg dicts), so every estimator argument must be
     # declared here. Fixed single-value entries pin the remaining choices.
     parameters_dict = {
-        # clf: RandomForestClassifier
+        # clf: SkRandomForestClassifier
         'clf_n_estimators': {'values': [400]},
         'clf_max_depth': {'values': [6]},
         'clf_min_samples_split': {'values': [7]},

@@ -4,7 +4,7 @@
 
 | Information         | Details                        |
 |---------------------|--------------------------------|
-| **Model Algorithm** | SkDistributionalHurdleModel (Classifier: XGBClassifier, Regressor: TabPFNQuantileRegressor)                  |
+| **Model Algorithm** | SkDistributionalHurdleModel (Classifier: SkXGBClassifier, Regressor: TabPFNQuantileRegressor)                  |
 | **Level of Analysis** | cm            |
 | **Targets**         | lr_ged_sb, lr_ged_ns, lr_ged_os |
 | **Features**       |  rocky_garden   |

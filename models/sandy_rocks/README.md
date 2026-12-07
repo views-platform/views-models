@@ -4,7 +4,7 @@
 
 | Information         | Details                        |
 |---------------------|--------------------------------|
-| **Model Algorithm** | SkDistributionalHurdleModel (Classifier: LGBMClassifier, Regressor: NGBoostRegressor)                  |
+| **Model Algorithm** | SkDistributionalHurdleModel (Classifier: SkLGBMClassifier, Regressor: NGBoostRegressor)                  |
 | **Level of Analysis** | cm            |
 | **Targets**         | lr_ged_sb, lr_ged_ns, lr_ged_os |
 | **Features**       |  sandy_rocks   |

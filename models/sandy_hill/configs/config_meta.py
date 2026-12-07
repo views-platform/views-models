@@ -10,7 +10,7 @@ def get_meta_config():
     meta_config = {
         "name": "sandy_hill",  # formerly ultra_run
         "algorithm": "SkDistributionalHurdleModel",
-        "model_clf": "LGBMClassifier",
+        "model_clf": "SkLGBMClassifier",
         "model_reg": "RandomForestQuantileRegressor",
         "regression_sample_metrics": ["CRPS", "y_hat_bar", "twCRPS", "QIS", "MIS", "MCR_sample", "Brier_rgs_sample"],
         "regression_targets": ["lr_ged_sb", "lr_ged_ns", "lr_ged_os"],

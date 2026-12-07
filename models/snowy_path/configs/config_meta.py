@@ -10,7 +10,7 @@ def get_meta_config():
     meta_config = {
         "name": "snowy_path",  # formerly pow_pow
         "algorithm": "SkDistributionalHurdleModel",
-        "model_clf": "RandomForestClassifier",
+        "model_clf": "SkRandomForestClassifier",
         "model_reg": "DistributionalRandomForestRegressor",
         "regression_sample_metrics": ["CRPS", "y_hat_bar", "twCRPS", "QIS", "MIS", "MCR_sample", "Brier_rgs_sample"],
         "regression_targets": ["lr_ged_sb", "lr_ged_ns", "lr_ged_os"],

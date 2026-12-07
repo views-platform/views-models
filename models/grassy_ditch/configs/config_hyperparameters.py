@@ -9,9 +9,10 @@ def get_hp_config():
     """
     
     hyperparameters = {
+        "regression_targets": ["lr_ged_sb", "lr_ged_ns", "lr_ged_os"],
         "steps": [*range(1, 36 + 1, 1)],
         "time_steps": 36,
-        "pred_samples": 500,
+        "n_posterior_samples": 500,
         "draw_order": "sorted",
         "target_transform": "log1p",
         "train_months": 24,

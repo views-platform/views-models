@@ -30,7 +30,7 @@ def get_sweep_config():
     # declared here. Fixed single-value entries pin the remaining choices.
     parameters_dict = {
         'hurdle_strategy': {'values': ['shares', 'quantiles']},
-        # clf: RandomForestClassifier
+        # clf: SkRandomForestClassifier
         'clf_n_estimators': {'values': [400]},
         'clf_max_depth': {'values': [6]},
         'clf_min_samples_split': {'values': [7]},

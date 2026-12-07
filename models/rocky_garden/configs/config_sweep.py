@@ -29,7 +29,7 @@ def get_sweep_config():
     # the flat keys into clf/reg dicts), so every estimator argument must be
     # declared here. Fixed single-value entries pin the remaining choices.
     parameters_dict = {
-        # clf: XGBClassifier
+        # clf: SkXGBClassifier
         'clf_n_estimators': {'values': [600]},
         'clf_learning_rate': {'values': [0.1]},
         'clf_max_depth': {'values': [5]},

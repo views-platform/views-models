@@ -4,7 +4,7 @@
 
 | Information         | Details                        |
 |---------------------|--------------------------------|
-| **Model Algorithm** | SkDistributionalHurdleModel (Classifier: RandomForestClassifier, Regressor: TabICLQuantileRegressor)                  |
+| **Model Algorithm** | SkDistributionalHurdleModel (Classifier: SkRandomForestClassifier, Regressor: TabICLQuantileRegressor)                  |
 | **Level of Analysis** | cm            |
 | **Targets**         | lr_ged_sb, lr_ged_ns, lr_ged_os |
 | **Features**       |  snowy_ditch   |
