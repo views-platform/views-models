@@ -1,0 +1,43 @@
+
+def get_hp_config():
+    """
+    Contains the hyperparameter configurations for model training.
+    This configuration is "operational" so modifying these settings will impact the model's behavior during the training.
+
+    Returns:
+    - hyperparameters (dict): A dictionary containing hyperparameters for training the model, which determine the model's behavior during the training phase.
+    """
+    
+    hyperparameters = {
+        "rng_seed": 42,
+        "steps": [*range(1, 36 + 1, 1)],
+        "time_steps": 36,
+        "pred_samples": 500,
+        "draw_order": "sorted",
+        "skip_predictions_delivery": True,
+        "hurdle_strategy": "quantiles",
+        "target_transform": "identity",
+        "train_months": "all",
+        "extended_conflict_features": False,
+        "parameters": {
+            # model_clf: RandomForestClassifier — binary stage, P(lr_ged_sb > 0).
+            "clf": {
+                "n_estimators": 400,
+                "max_depth": 6,
+                "min_samples_split": 7,
+                "min_samples_leaf": 15,
+                "n_jobs": -2
+            },
+            # model_reg: RandomForestQuantileRegressor — positive stage.
+            "reg": {
+                "n_estimators": 600,
+                "max_depth": 12,
+                "criterion": "absolute_error",
+                "min_samples_split": 13,
+                "min_samples_leaf": 65,
+                "max_features": "sqrt",
+                "n_jobs": -2
+            }
+        }
+    }
+    return hyperparameters
