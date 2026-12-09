@@ -283,6 +283,10 @@ def test_environment_sharing_is_recorded_not_discovered():
         "views-hydranet": 37,
         # 7 -> 6: fake_model (a views-stepshifter tenant) deleted in the same cleanup.
         "views-stepshifter": 6,
+        # views-skstepshifter: 19 on 2026-12-07, the nineteen views-skstepshifter cm models. Their own
+        # prefix, separate from views_stepshifter's, so neither package's tenants inherit the other's
+        # stack (C-116).
+        "views-skstepshifter": 19,
         # 1 -> 2: un_crafd joined un_fao in this prefix (#333). Both install the same
         # views-postprocessing package, so sharing one environment is deliberate.
         "views-postprocessing": 2,
