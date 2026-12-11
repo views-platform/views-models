@@ -289,6 +289,9 @@ def test_environment_sharing_is_recorded_not_discovered():
         # views-dhurb: 1 on 2026-12-05, models/amber_heron (#789), the package's first source; alone
         # in its prefix, so it inherits nothing from co-tenants (C-116).
         "views-dhurb": 1,
+        # views-markov: 1 on 2026-12-11, models/first_gambler (#801), the package's first
+        # source; alone in its prefix (C-116).
+        "views-markov": 1,
         "views-graphdb": 1,
         #: `views-seldon: 1` and `views-faoapi: 1` REMOVED 2026-11-29 (#284) with
         #: `apis/seldon_api/` and `apis/un_fao/`. Each prefix had exactly one tenant — the

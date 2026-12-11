@@ -36,6 +36,8 @@ ALGORITHM_TO_PACKAGE = {
     "NHiTSModel": "views_r2darts2",
     # views_dhurb algorithms (#789: the country-month hurdle model, amber_heron)
     "DhurbModel": "views_dhurb",
+    # views_markov algorithms (#801: the country-month Markov model, first_gambler)
+    "MarkovModel": "views_markov",
     # views_baseline algorithms
     "MixtureBaseline": "views_baseline",
     "AverageModel": "views_baseline",

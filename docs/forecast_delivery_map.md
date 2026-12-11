@@ -166,9 +166,9 @@ contract-reading consumers.** The ADRs are written for that **target** state. Th
   `configs/config_deployment.py` → `deployment_status`, and every reader translates it by the §3
   map (`shadow`/`baseline` → `candidate`, `deprecated` → `retired`, `deployed` → R2). They move
   when views-stepshifter#103 publishes on ≥3.2.0.
-  *(Measured 2026-11-19 on a clean checkout: **164 `candidate`, 3 `retired`, 0 `graduate`** across
-  167 `config_maturity.py` files; **37 `shadow`, 1 `deprecated`** across 38 `config_deployment.py`
-  files — 205 files in all. Also on 2026-11-12: the ten views-models#729 ranking-objective
+  *(Measured 2026-12-11 on a clean checkout: **165 `candidate`, 3 `retired`, 0 `graduate`** across
+  168 `config_maturity.py` files; **37 `shadow`, 1 `deprecated`** across 38 `config_deployment.py`
+  files — 206 files in all. Also on 2026-11-12: the ten views-models#729 ranking-objective
   arms, `{calm,keen,mellow,nimble,quiet}_{counter,sorter}` (the `*_sorter` arms were renamed `*_ranker` on 2026-12-02), +10 files, all candidate. One movement on 2026-11-12: the eleven views-baseline comparison models
   of views-models#717/#730/#731 — eight `MatryoshkaConflictology` doll arms (`nested_burlap`,
   `{lone,local,civic,global,mapless,stateless,distant}_burlap`) and three `PooledConflictology`
@@ -180,7 +180,8 @@ contract-reading consumers.** The ADRs are written for that **target** state. Th
   `{narrow,middle,broad}_sailcloth` (+4 files, all candidate). One movement on 2026-11-19: the
   two neighbourhood controls of views-baseline#178 — `tight_canvas` and `tight_sailcloth`
   (+2 files, all candidate). One movement on 2026-12-05: `amber_heron`, views-dhurb's first model
-  (views-models#789), +1 file, candidate. Nothing else changed.
+  (views-models#789), +1 file, candidate. One movement on 2026-12-11: `first_gambler`,
+  views-markov's first model (views-models#801), +1 file, candidate. Nothing else changed.
   Previously 2026-11-02: 118 candidate, 3 retired, 0 graduate across 121 config_maturity.py
   files — 159 in all, after EXP-02's four arms (views-models#685).
   Previously 2026-10-27: 114 candidate, 3 retired, 0 graduate across 117 config_maturity.py
