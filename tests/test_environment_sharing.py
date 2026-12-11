@@ -232,7 +232,10 @@ def test_environment_sharing_is_recorded_not_discovered():
         # prefix's views-baseline floor to >=1.5.0, which every co-tenant then installs — the
         # C-116 inheritance this test exists to make visible. Satisfiable with all 70: same
         # ceiling, strictly higher floor.
-        "views-baseline": 72,
+        # 72 -> 74 on 2026-12-11: fast_cheetah and high_roller, #801's data-factory zero and
+        # last-month baselines. They declare views-baseline >=1.0.2, below the prefix's existing
+        # floors, so they raise nothing for their co-tenants.
+        "views-baseline": 74,
         "views_stepshifter": 32,
         # 22 -> 33: the eleven pgm datafactory r2darts2 models from staging_202608 (#489).
         "views_r2darts2": 33,
@@ -291,7 +294,8 @@ def test_environment_sharing_is_recorded_not_discovered():
         "views-dhurb": 1,
         # views-markov: 1 on 2026-12-11, models/first_gambler (#801), the package's first
         # source; alone in its prefix (C-116).
-        "views-markov": 1,
+        # 1 -> 2 the same day: thick_whale, first_gambler with the glm learner (#801).
+        "views-markov": 2,
         "views-graphdb": 1,
         #: `views-seldon: 1` and `views-faoapi: 1` REMOVED 2026-11-29 (#284) with
         #: `apis/seldon_api/` and `apis/un_fao/`. Each prefix had exactly one tenant — the

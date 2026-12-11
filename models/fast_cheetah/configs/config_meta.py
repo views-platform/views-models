@@ -1,0 +1,20 @@
+def get_meta_config():
+    """
+    Meta data for fast_cheetah: views-baseline `ZeroModel` (always zero), country-month, state-based
+    fatalities, on the data factory. A baseline for the views-markov models of #801. Named by
+    Simon, 2026-12-11. Point mode and point metrics as in zero_cmbaseline; no
+    `regression_point_baselines`, because the models it names read viewser.
+    """
+    meta_config = {
+        "name": "fast_cheetah",
+        "algorithm": "ZeroModel",
+        "creator": "Simon",
+        "level": "cm",
+        "prediction_format": "prediction_frame",
+        "evaluation_mode": "point",
+        "aggregate_method": "arithmetic_mean",
+        "rolling_origin_stride": 1,
+        "regression_targets": ["lr_sb_best"],
+        "regression_point_metrics": ["RMSLE", "MSE", "MSLE", "y_hat_bar", "MCR_point"],
+    }
+    return meta_config
