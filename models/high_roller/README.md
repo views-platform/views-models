@@ -1,3 +1,59 @@
-# Model README
-## Model name: high_roller
-## Created on: 2026-12-11 13:59:59.944046
+# High Roller 
+## Overview
+
+
+| Information         | Details                        |
+|---------------------|--------------------------------|
+| **Model Algorithm** | LocfModel                  |
+| **Level of Analysis** | cm            |
+| **Targets**         | lr_sb_best |
+| **Features**       |  high_roller_features   |
+| **Feature Description**       |  No description provided    |
+| **Metrics**       |  No information provided    |
+| **Maturity**       |  candidate    |
+| **Data Source**       |  datafactory    |
+
+## Repository Structure
+
+```
+High Roller
+├── README.md
+├── main.py
+├── requirements.txt
+├── run.sh
+├── logs
+├── artifacts
+├── configs
+│   ├── config_hyperparameters.py
+│   ├── config_maturity.py
+│   ├── config_meta.py
+│   ├── config_partitions.py
+│   ├── config_queryset.py
+│   ├── config_sweep.py
+├── data
+│   ├── generated
+│   ├── processed
+│   ├── raw
+├── reports
+├── notebooks
+```
+
+## Setup Instructions
+
+Clone the [views-pipeline-core](https://github.com/views-platform/views-pipeline-core) and the [views-models](https://github.com/views-platform/views-models) repository.
+
+
+## Usage
+Modify configurations in configs/.
+
+If you already have an existing environment, run the `main.py` file. If you don't have an existing environment, run the `run.sh` file. 
+
+```
+python main.py -r calibration -t -e
+
+or
+
+./run.sh -r calibration -t -e
+```
+
+## Model Created on: 2026-12-11 13:59:59.944046
