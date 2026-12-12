@@ -328,6 +328,13 @@ def test_every_pipeline_core_declaration_is_at_the_floor_its_source_needs():
         #: views-dhurb's first model (#789), scaffolded by the #788 builder, which declares the
         #: package for every new data-factory source at the shared >=3.2.0 floor (#594, C-116).
         "models/amber_heron",
+        #: views-markov's first model (#801), scaffolded the same way, at the shared >=3.2.0.
+        #: views-markov 770a7d3 itself requires >=3.6.0, so pip resolves 3.6.0 or later.
+        "models/first_gambler",
+        #: #801's rerun request, 2026-12-11: thick_whale (views-markov, glm learner) and the two
+        #: data-factory baselines fast_cheetah (ZeroModel) and high_roller (LocfModel), all
+        #: scaffolded the same way at the shared >=3.2.0.
+        "models/thick_whale", "models/fast_cheetah", "models/high_roller",
         } | {
         f"ensembles/{name}" for name in (
             "chrome_box", "chrome_crate", "chunky_bunny", "cruel_summer", "first_love",

@@ -111,4 +111,6 @@ def test_the_split_is_what_the_catalog_says():
     # twin's and declares `source: "views-datafactory"`, differing from it only in the model name.
     # 106 -> 107 on 2026-12-05: models/amber_heron, views-dhurb's first model (#789). The #788
     # scaffold writes every new model's config_queryset.py as a views-datafactory descriptor.
-    assert dict(counts) == {VIEWSER: 77, DATAFACTORY: 107, SYNTHETIC: 6}, dict(counts)
+    # 107 -> 108 on 2026-12-11: models/first_gambler, views-markov's first model (#801).
+    # 108 -> 111 on 2026-12-11: thick_whale, fast_cheetah and high_roller (#801's rerun).
+    assert dict(counts) == {VIEWSER: 77, DATAFACTORY: 111, SYNTHETIC: 6}, dict(counts)
