@@ -235,7 +235,8 @@ def test_environment_sharing_is_recorded_not_discovered():
         # 72 -> 74 on 2026-12-11: fast_cheetah and high_roller, #801's data-factory zero and
         # last-month baselines. They declare views-baseline >=1.0.2, below the prefix's existing
         # floors, so they raise nothing for their co-tenants.
-        "views-baseline": 74,
+        # 74 -> 72 on 2026-12-12: both removed (duplicates of existing baselines, #801).
+        "views-baseline": 72,
         "views_stepshifter": 32,
         # 22 -> 33: the eleven pgm datafactory r2darts2 models from staging_202608 (#489).
         "views_r2darts2": 33,
