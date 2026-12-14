@@ -53,6 +53,9 @@ def get_hp_config():
         'weight_init': 'xavier_norm',
         # gated forecast (gate x body); all-cell body
         'body': 'mse_softplus_point',
+        # views-hydranet ADR-082 (from 0.1.19): refuse a forecast above this many times the
+        # largest value of the target in the training months. Required; older versions ignore it.
+        'max_forecast_to_training_ratio': 1000,
         'forecast_composition': 'self_zeroed',
         # #465: 0.5 fired on 3-6x too few cells (views-hydranet M75). Measured calibrated τ for
         # this model was 0.26; set BELOW it on purpose — the platform undershoots fatalities

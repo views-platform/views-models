@@ -106,6 +106,9 @@ def get_hp_config():
     'aggregate_method': 'arithmetic_mean',
     'skip_predictions_delivery': True,
     'body': 'nll_softplus_mixture_nb',
+    # views-hydranet ADR-082 (from 0.1.19): refuse a forecast above this many times the
+    # largest value of the target in the training months. Required; older versions ignore it.
+    'max_forecast_to_training_ratio': 1000,
     'forecast_composition': 'soft_gate',
     'freeze_multitask_balancer': True,
     'freeze_recurrent': 'cell',
