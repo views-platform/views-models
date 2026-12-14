@@ -229,11 +229,11 @@ class TestDeclaredMonth:
         declared = forecast_month.declared_month(GOOD_ATTRS)
         assert (declared.month, declared.build_tag, declared.contract_version) == (562, "v1.23.0", "1.1.0")
 
-    @pytest.mark.parametrize("contract", ["1.1.0", "1.2.0", "1.10.0", "2.0.0"])
+    @pytest.mark.parametrize("contract", ["1.1.0", "1.1", "1.2.0", "1.10.0", "2", "2.0.0"])
     def test_later_contracts_are_accepted(self, contract):
         assert forecast_month.declared_month({**GOOD_ATTRS, "contract_version": contract}).month == 562
 
-    @pytest.mark.parametrize("contract", ["1.0.0", "1.0.9", "1.0.10", "0.9.0"])
+    @pytest.mark.parametrize("contract", ["1.0.0", "1.0", "1", "1.0.9", "1.0.10", "0.9.0"])
     def test_a_store_from_before_the_complete_month_rule_is_refused(self, contract):
         with pytest.raises(forecast_month.StoreRefused, match="not the last\\s+complete month|Before contract"):
             forecast_month.declared_month({**GOOD_ATTRS, "contract_version": contract})
@@ -332,6 +332,24 @@ class TestCheckOnly:
         path.write_text(forecast_month.with_month(path.read_text(), 561))
         assert _run(repo) == 1
 
+    @pytest.mark.parametrize(
+        "line",
+        [
+            "LAST_COMPLETE_MONTH = 562  # October",
+            "LAST_COMPLETE_MONTH: int = 562",
+            "LAST_COMPLETE_MONTH = 562 ",
+            "LAST_COMPLETE_MONTH=562",
+        ],
+    )
+    def test_a_file_whose_month_line_the_tool_cannot_rewrite_fails_the_check(self, repo, line, capsys):
+        """Such a file would be skipped by --execute and keep an old month unseen."""
+        assert _run(repo, execute=True) == 0
+        path = repo / CARRIER_FILES[0]
+        path.write_text(path.read_text().replace("LAST_COMPLETE_MONTH = 562\n", line + "\n"))
+        assert _run(repo) == 1
+        assert _run(repo, execute=True) == 1
+        assert CARRIER_FILES[0] in capsys.readouterr().out
+
     def test_a_repository_with_no_carrier_fails(self, repo):
         for carrier in CARRIER_FILES:
             (repo / carrier).write_text(CALENDAR)
@@ -394,6 +412,11 @@ class TestReadingTheStore:
     def test_it_returns_the_root_attributes_of_the_consolidated_metadata(self, store):
         assert forecast_month.read_store_attrs(store) == GOOD_ATTRS
         assert forecast_month.read_store_attrs(store + "/") == GOOD_ATTRS
+
+    def test_a_missing_login_file_does_not_stop_the_read(self, store, tmp_path, monkeypatch):
+        monkeypatch.setenv("HOME", str(tmp_path / "no_such_home"))
+        url = store.replace("file://", "file://localhost", 1)  # a host, so the login is looked up
+        assert forecast_month.read_store_attrs(url) == GOOD_ATTRS
 
     def test_a_store_that_is_not_there_raises(self, tmp_path):
         with pytest.raises(Exception):

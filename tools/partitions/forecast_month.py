@@ -81,7 +81,10 @@ def read_store_attrs(store_url: str) -> dict:
     """The store's root attributes, from one GET of its consolidated metadata."""
     request = urllib.request.Request(store_url.rstrip("/") + "/.zmetadata")
     host = urlparse(store_url).hostname
-    login = netrc.netrc().authenticators(host) if host else None
+    try:
+        login = netrc.netrc().authenticators(host) if host else None
+    except FileNotFoundError:  # no ~/.netrc: ask without a login and let the store answer
+        login = None
     if login is not None:
         user, _, password = login
         token = base64.b64encode(f"{user}:{password}".encode()).decode()
@@ -104,6 +107,7 @@ def declared_month(attrs: dict) -> DeclaredMonth:
         parsed = tuple(int(part) for part in contract.split("."))
     except ValueError:
         raise StoreRefused(f"the store's contract_version {contract!r} is not a version number")
+    parsed += (0,) * (3 - len(parsed))  # "1.1" means 1.1.0
     if parsed < _FIRST_CONTRACT_WITH_COMPLETE_MONTH:
         raise StoreRefused(
             f"the store is contract {contract} (build {attrs['build_tag']}). Before contract "
@@ -145,6 +149,19 @@ def files_carrying_month(repo_root: Path) -> dict[Path, int]:
     return carrying
 
 
+def files_naming_month_unreadably(repo_root: Path) -> list[Path]:
+    """Partition files that mention LAST_COMPLETE_MONTH in a form this tool cannot rewrite.
+
+    A trailing comment, a type annotation or an indent hides the assignment from
+    `carried_month`. Such a file would be skipped by `--execute` and go stale unseen.
+    """
+    return [
+        path
+        for path in discover_partition_files(repo_root)
+        if "LAST_COMPLETE_MONTH" in (source := path.read_text()) and carried_month(source) is None
+    ]
+
+
 def recorded_month(repo_root: Path) -> Optional[int]:
     """The month ``meta/partitions.json`` records, or None if it records none yet."""
     canonical = json.loads((repo_root / _PARTITIONS_JSON).read_text())
@@ -163,6 +180,11 @@ def disagreements(repo_root: Path, month: int) -> list[str]:
     for path, carried in sorted(carrying.items()):
         if carried != month:
             found.append(f"{path.relative_to(repo_root)}: carries {carried}, the store declares {month}")
+    for path in files_naming_month_unreadably(repo_root):
+        found.append(
+            f"{path.relative_to(repo_root)}: mentions LAST_COMPLETE_MONTH but not as a plain "
+            "`LAST_COMPLETE_MONTH = <number>` line, so it cannot be written or checked"
+        )
     return found
 
 
