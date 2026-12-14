@@ -116,12 +116,51 @@ python -m tools.partitions.bump --bump 0 --execute
 
 ---
 
+## Amendment 2026-12-14 — the forecasting month comes from the data store, not the calendar
+
+**What changes.** Invariant 3 says forecasting uses "the most recent complete month" and
+implements it as the previous calendar month. That is only true after UCDP has published the
+month, which happens around the 20th of the next month. A forecast made earlier trained on an
+incomplete month and started one month late. The CRAF'd runs of 2 November and 1 December 2026
+did (#802, #805).
+
+**The rule now, for sources that read views-datafactory** (those models, the ensembles made
+only of them, and the postprocessors):
+
+1. `config_partitions.py` carries a module-level `LAST_COMPLETE_MONTH = <int>`. Forecasting
+   trains on `(121, LAST_COMPLETE_MONTH)` and tests from `LAST_COMPLETE_MONTH + 1`.
+2. The file does not read the clock: it imports nothing.
+3. The number is written by `python -m tools.partitions.forecast_month --execute`, which
+   reads the store's declared `last_valid_month_id` and records the month and the store build
+   in `meta/partitions.json` under `forecasting`. Nobody edits the number by hand.
+4. The tool refuses a store below contract 1.1.0, where `last_valid_month_id` still meant
+   "the last month holding any event".
+5. `config_partitions.py` is the only place that sets a run's months. There is no
+   command-line override; `--override_timestep` is not used (views-pipeline-core#646).
+
+**The monthly routine.** After the store has been rebuilt with UCDP's new month, run the tool
+and merge its change. Before a forecasting run, `python -m tools.partitions.forecast_month`
+(no flag) must exit 0. It exits non-zero when the store, `meta/partitions.json` and the files
+do not all name the same month, or when the store cannot be read.
+
+**What is not changed.** Sources that read viewser keep the calendar rule; viewser is being
+retired. The test range keeps its shape `(X, X + steps)`.
+
+**What this leaves open** (views-models#808). The check before a run is run by a person, not
+by the run. The tool is a second small reader of the store beside `tools/liveness`; it belongs
+in the single data adapter of epic #792 once that exists.
+
+Enforced by `tests/test_forecast_month.py`.
+
+---
+
 ## References
 
 - [ADR-002](002_topology.md) — Self-contained config files (why duplication exists)
 - [ADR-004](004_evolution.md) — Partition boundaries as Tier 1 — Stable
 - `meta/partitions.json` — Canonical partition values
 - `tools/partitions/bump.py` — Annual bump tool
+- `tools/partitions/forecast_month.py` — Monthly forecasting-month tool (amendment 2026-12-14)
 - `tools/partitions/domain.py` — Partition invariants and temporal validation
 - `tools/partitions/fileops.py` — Shared parser for config_partitions.py files
 - `tests/test_config_partitions.py` — Enforcement tests

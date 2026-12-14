@@ -504,6 +504,20 @@ class TestScaffoldOutputMeetsTheRepositorysRules:
                 assert tuple(got[run][part]) == tuple(canonical[run][part]), (run, part)
         assert "ingester3" not in (scaffolded / "configs" / "config_partitions.py").read_text()
 
+    def test_forecasting_follows_the_recorded_store_month(self, scaffolded):
+        """A new model must not bring the calendar rule back (#802, #808)."""
+        import json
+        recorded = json.loads(
+            (Path(__file__).resolve().parents[1] / "meta" / "partitions.json").read_text()
+        )["forecasting"]["last_complete_month"]
+        module = self._load(scaffolded / "configs" / "config_partitions.py")
+        assert module.LAST_COMPLETE_MONTH == recorded
+        assert module.generate()["forecasting"] == {
+            "train": (121, recorded),
+            "test": (recorded + 1, recorded + 1 + 36),
+        }
+        assert not hasattr(module, "_current_month_id")
+
     def test_the_queryset_is_a_datafactory_descriptor_never_viewser(self, scaffolded):
         path = scaffolded / "configs" / "config_queryset.py"
         import ast

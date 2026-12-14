@@ -3,28 +3,24 @@
 Defines temporal boundaries for each run type. The calibration and validation windows are a
 platform convention, not model-specific: they were copied from ``meta/partitions.json`` when this
 model was scaffolded, and the partition bump tool rewrites them across all models each year.
-Forecasting is dynamic from the current month.
+Forecasting follows LAST_COMPLETE_MONTH, the last complete month the data store declares.
 
 Month IDs use VIEWS encoding: month_id = (year - 1980) * 12 + month.
 """
 
-from datetime import date
-
-
-def _current_month_id() -> int:
-    """VIEWS month_id for the current calendar month. Epoch: January 1980."""
-    today = date.today()
-    return (today.year - 1980) * 12 + today.month
+# Last complete month of UCDP data, as the views-datafactory store declares it.
+# Written by `python -m tools.partitions.forecast_month`. Do not edit by hand.
+LAST_COMPLETE_MONTH = 562
 
 
 def generate(steps: int = 36) -> dict:
     """Return partition dict with train/test month_id ranges."""
 
     def forecasting_train_range():
-        return (121, _current_month_id() - 1)
+        return (121, LAST_COMPLETE_MONTH)
 
     def forecasting_test_range(steps):
-        month_last = _current_month_id() - 1
+        month_last = LAST_COMPLETE_MONTH
         return (month_last + 1, month_last + 1 + steps)
 
     return {
