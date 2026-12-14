@@ -10,7 +10,7 @@ Month IDs use VIEWS encoding: month_id = (year - 1980) * 12 + month.
 
 # Last complete month of UCDP data, as the views-datafactory store declares it.
 # Written by `python -m tools.partitions.forecast_month`. Do not edit by hand.
-LAST_COMPLETE_MONTH = 0
+LAST_COMPLETE_MONTH = 562
 
 
 def generate(steps: int = 36) -> dict:
