@@ -191,6 +191,9 @@ def get_hp_config():
         # (Pinned at v0.1.1, the version the roster-configs-load CI job installs. A bare
         # file:line drifts with the other repo; this does not.)
         'body': 'nll_softplus_truncated_nb',
+        # views-hydranet ADR-082 (from 0.1.19): refuse a forecast above this many times the
+        # largest value of the target in the training months. Required; older versions ignore it.
+        'max_forecast_to_training_ratio': 1000,
         'forecast_composition': 'soft_gate',
         'freeze_recurrent': 'cell',
         # #484 (views-hydranet 0.1.1): a CPU device is a hard stop, not a banner. A fresh install
