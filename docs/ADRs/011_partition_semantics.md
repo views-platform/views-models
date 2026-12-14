@@ -129,7 +129,7 @@ only of them, and the postprocessors):
 
 1. `config_partitions.py` carries a module-level `LAST_COMPLETE_MONTH = <int>`. Forecasting
    trains on `(121, LAST_COMPLETE_MONTH)` and tests from `LAST_COMPLETE_MONTH + 1`.
-2. The file does not read the clock: it imports neither `datetime` nor `time`.
+2. The file does not read the clock: it imports nothing.
 3. The number is written by `python -m tools.partitions.forecast_month --execute`, which
    reads the store's declared `last_valid_month_id` and records the month and the store build
    in `meta/partitions.json` under `forecasting`. Nobody edits the number by hand.

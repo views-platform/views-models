@@ -11,6 +11,7 @@ Two things are guarded here.
 """
 import ast
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -24,7 +25,8 @@ from tests.conftest import (
 )
 from tools.catalogs.data_source import DATAFACTORY, data_source_of
 from tools.partitions import forecast_month
-from tools.partitions.fileops import extract_values, rewrite_values
+from tools.partitions.fileops import discover_partition_files, extract_values, rewrite_values
+from tools.scaffold import model_conventions
 
 
 # ── Which files must carry the month ────────────────────────────────────────
@@ -55,11 +57,24 @@ EXPECTED = _expected_carriers()
 CARRYING = forecast_month.files_carrying_month(REPO_ROOT)
 
 
-def _imported_modules(path: Path) -> set[str]:
-    tree = ast.parse(path.read_text())
-    names = {a.name.split(".")[0] for n in ast.walk(tree) if isinstance(n, ast.Import) for a in n.names}
-    names |= {(n.module or "").split(".")[0] for n in ast.walk(tree) if isinstance(n, ast.ImportFrom)}
-    return names
+def _ways_to_reach_other_code(source: str) -> list[str]:
+    """Every import, and every name that can import or run code, in a source text.
+
+    A partition file that has none of these cannot reach the clock by any route.
+    """
+    found = []
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, (ast.Import, ast.ImportFrom)):
+            found.append(ast.unparse(node))
+        elif isinstance(node, ast.Name) and node.id in {"__import__", "eval", "exec", "open", "globals", "__builtins__"}:
+            found.append(node.id)
+    return found
+
+
+def _generate_from(source: str, steps: int = 36) -> dict:
+    namespace: dict = {}
+    exec(compile(source, "<partition source>", "exec"), namespace)  # noqa: S102 — our own config text
+    return namespace["generate"](steps=steps)
 
 
 class TestTheRepositoryFollowsTheStoreMonth:
@@ -74,6 +89,15 @@ class TestTheRepositoryFollowsTheStoreMonth:
         assert not missing, f"views-datafactory sources still on the calendar rule: {missing}"
         assert not extra, f"sources that carry LAST_COMPLETE_MONTH but do not read the store: {extra}"
 
+    def test_no_file_carries_the_month_in_a_form_the_tool_cannot_see(self):
+        """An annotated or indented assignment would be skipped by the tool and go stale."""
+        invisible = [
+            str(path.relative_to(REPO_ROOT))
+            for path in discover_partition_files(REPO_ROOT)
+            if hasattr(load_config_module(path), "LAST_COMPLETE_MONTH") and path not in CARRYING
+        ]
+        assert not invisible, invisible
+
     def test_a_month_is_recorded(self):
         recorded = forecast_month.recorded_month(REPO_ROOT)
         assert isinstance(recorded, int) and recorded > 121, (
@@ -83,7 +107,9 @@ class TestTheRepositoryFollowsTheStoreMonth:
 
     def test_the_record_names_the_store_build_it_came_from(self):
         forecasting = json.loads((REPO_ROOT / "meta" / "partitions.json").read_text())["forecasting"]
-        assert forecasting["store_build_commit"], forecasting
+        assert re.fullmatch(r"[0-9a-f]{40}", forecasting["store_build_commit"]), forecasting
+        assert forecasting["store_build_tag"], forecasting
+        assert forecasting["read_at"].endswith("Z"), forecasting
         assert tuple(int(x) for x in forecasting["store_contract_version"].split(".")) >= (1, 1, 0)
 
     def test_every_carrier_names_the_recorded_month(self):
@@ -102,9 +128,16 @@ class TestTheRepositoryFollowsTheStoreMonth:
         assert module.generate(steps=12)["forecasting"]["test"] == (month + 1, month + 1 + 12)
 
     @pytest.mark.parametrize("path", sorted(EXPECTED), ids=lambda p: p.parts[-3])
+    def test_the_partition_moves_when_the_tool_moves_the_month(self, path):
+        """A body that used the number itself, not the constant, would stay behind."""
+        moved = CARRYING[path] + 7
+        forecasting = _generate_from(forecast_month.with_month(path.read_text(), moved))["forecasting"]
+        assert forecasting == {"train": (121, moved), "test": (moved + 1, moved + 1 + 36)}
+
+    @pytest.mark.parametrize("path", sorted(EXPECTED), ids=lambda p: p.parts[-3])
     def test_the_file_cannot_read_the_clock(self, path):
-        """Read the imports and the loaded module, not the words in a docstring."""
-        assert not _imported_modules(path) & {"datetime", "time", "ingester3"}, path
+        """Read the syntax tree and the loaded module, not the words in a docstring."""
+        assert _ways_to_reach_other_code(path.read_text()) == [], path
         assert not hasattr(load_config_module(path), "_current_month_id"), path
 
     def test_the_annual_bump_still_works_on_a_carrier(self):
@@ -151,17 +184,34 @@ def generate(steps: int = 36) -> dict:
 '''
 
 
+CANONICAL_WITHOUT_MONTH = {
+    "calibration": {"train": [121, 456], "test": [457, 504]},
+    "validation": {"train": [121, 504], "test": [505, 552]},
+    "steps_default": 36,
+}
+
+
 @pytest.fixture
 def repo(tmp_path):
-    for name, source in (("carrier_one", CARRIER), ("carrier_two", CARRIER), ("calendar_one", CALENDAR)):
-        configs = tmp_path / "models" / name / "configs"
+    for kind, name, source in (
+        ("models", "carrier_one", CARRIER),
+        ("ensembles", "carrier_two", CARRIER),
+        ("postprocessors", "carrier_three", CARRIER),
+        ("models", "calendar_one", CALENDAR),
+    ):
+        configs = tmp_path / kind / name / "configs"
         configs.mkdir(parents=True)
         (configs / "config_partitions.py").write_text(source)
     (tmp_path / "meta").mkdir()
-    (tmp_path / "meta" / "partitions.json").write_text(
-        json.dumps({"calibration": {"train": [121, 456], "test": [457, 504]}, "steps_default": 36})
-    )
+    (tmp_path / "meta" / "partitions.json").write_text(json.dumps(CANONICAL_WITHOUT_MONTH))
     return tmp_path
+
+
+CARRIER_FILES = (
+    "models/carrier_one/configs/config_partitions.py",
+    "ensembles/carrier_two/configs/config_partitions.py",
+    "postprocessors/carrier_three/configs/config_partitions.py",
+)
 
 
 def _snapshot(root: Path) -> dict[str, str]:
@@ -183,7 +233,7 @@ class TestDeclaredMonth:
     def test_later_contracts_are_accepted(self, contract):
         assert forecast_month.declared_month({**GOOD_ATTRS, "contract_version": contract}).month == 562
 
-    @pytest.mark.parametrize("contract", ["1.0.0", "1.0.9", "0.9.0"])
+    @pytest.mark.parametrize("contract", ["1.0.0", "1.0.9", "1.0.10", "0.9.0"])
     def test_a_store_from_before_the_complete_month_rule_is_refused(self, contract):
         with pytest.raises(forecast_month.StoreRefused, match="not the last\\s+complete month|Before contract"):
             forecast_month.declared_month({**GOOD_ATTRS, "contract_version": contract})
@@ -193,6 +243,12 @@ class TestDeclaredMonth:
         attrs = {k: v for k, v in GOOD_ATTRS.items() if k != key}
         with pytest.raises(forecast_month.StoreRefused, match=key):
             forecast_month.declared_month(attrs)
+
+    @pytest.mark.parametrize("key", sorted(GOOD_ATTRS))
+    @pytest.mark.parametrize("empty", [None, ""])
+    def test_a_store_with_an_empty_field_is_refused(self, key, empty):
+        with pytest.raises(forecast_month.StoreRefused, match=key):
+            forecast_month.declared_month({**GOOD_ATTRS, key: empty})
 
     def test_an_unreadable_contract_version_is_refused(self):
         with pytest.raises(forecast_month.StoreRefused, match="not a version number"):
@@ -249,17 +305,44 @@ class TestCheckOnly:
         assert _snapshot(repo) == before
         assert "REFUSED" in capsys.readouterr().out
 
+    def test_a_reader_that_fails_in_any_way_fails_the_check(self, repo):
+        def garbled(url):
+            raise ValueError("not JSON")
+
+        assert _run(repo, attrs=garbled) == 1
+
+    def test_a_passing_check_writes_nothing(self, repo):
+        assert _run(repo, execute=True) == 0
+        before = _snapshot(repo)
+        assert _run(repo, attrs={**GOOD_ATTRS, "build_commit": "f" * 40}) == 0
+        assert _snapshot(repo) == before
+
+    def test_the_check_reads_the_record(self, repo):
+        assert _run(repo, execute=True) == 0
+        record = repo / "meta" / "partitions.json"
+        canonical = json.loads(record.read_text())
+        canonical["forecasting"]["last_complete_month"] = 561
+        record.write_text(json.dumps(canonical))
+        assert _run(repo) == 1
+
+    @pytest.mark.parametrize("carrier", CARRIER_FILES)
+    def test_the_check_reads_every_carrier(self, repo, carrier):
+        assert _run(repo, execute=True) == 0
+        path = repo / carrier
+        path.write_text(forecast_month.with_month(path.read_text(), 561))
+        assert _run(repo) == 1
+
     def test_a_repository_with_no_carrier_fails(self, repo):
-        for name in ("carrier_one", "carrier_two"):
-            (repo / "models" / name / "configs" / "config_partitions.py").write_text(CALENDAR)
+        for carrier in CARRIER_FILES:
+            (repo / carrier).write_text(CALENDAR)
         assert _run(repo, execute=True) == 1
 
 
 class TestExecute:
     def test_it_writes_the_declared_month_into_every_carrier(self, repo):
         assert _run(repo, execute=True) == 0
-        for name in ("carrier_one", "carrier_two"):
-            path = repo / "models" / name / "configs" / "config_partitions.py"
+        for carrier in CARRIER_FILES:
+            path = repo / carrier
             assert path.read_text() == CARRIER.replace("LAST_COMPLETE_MONTH = 0", "LAST_COMPLETE_MONTH = 562")
             assert load_config_module(path).generate()["forecasting"] == {"train": (121, 562), "test": (563, 599)}
 
@@ -270,14 +353,21 @@ class TestExecute:
     def test_it_records_the_month_and_the_build_and_keeps_the_rest(self, repo):
         assert _run(repo, execute=True) == 0
         canonical = json.loads((repo / "meta" / "partitions.json").read_text())
-        assert canonical["calibration"] == {"train": [121, 456], "test": [457, 504]}
-        assert canonical["steps_default"] == 36
-        forecasting = canonical["forecasting"]
+        forecasting = canonical.pop("forecasting")
+        assert canonical == CANONICAL_WITHOUT_MONTH
         assert forecasting["last_complete_month"] == 562
         assert forecasting["store_build_commit"] == GOOD_ATTRS["build_commit"]
         assert forecasting["store_build_tag"] == "v1.23.0"
         assert forecasting["store_contract_version"] == "1.1.0"
         assert forecasting["read_at"].endswith("Z")
+
+    def test_it_moves_a_month_that_is_already_recorded(self, repo):
+        """The monthly case: the store has moved on by one month."""
+        assert _run(repo, execute=True) == 0
+        assert _run(repo, attrs={**GOOD_ATTRS, "last_valid_month_id": 563, "build_commit": "f" * 40}, execute=True) == 0
+        assert forecast_month.recorded_month(repo) == 563
+        assert set(forecast_month.files_carrying_month(repo).values()) == {563}
+        assert json.loads((repo / "meta" / "partitions.json").read_text())["forecasting"]["store_build_commit"] == "f" * 40
 
     def test_running_it_twice_changes_nothing_but_the_read_time(self, repo):
         assert _run(repo, execute=True) == 0
@@ -286,3 +376,67 @@ class TestExecute:
         second = _snapshot(repo)
         first.pop("meta/partitions.json"), second.pop("meta/partitions.json")
         assert first == second
+
+
+# ── Reading the store ───────────────────────────────────────────────────────
+
+class TestReadingTheStore:
+    """The real reader, against a store served from a local directory."""
+
+    @pytest.fixture
+    def store(self, tmp_path):
+        root = tmp_path / "grid.zarr"
+        root.mkdir()
+        (root / ".zmetadata").write_text(json.dumps({"metadata": {".zattrs": GOOD_ATTRS, ".zgroup": {"zarr_format": 2}}}))
+        (root / ".zgroup").write_text(json.dumps({"zarr_format": 2}))
+        return root.as_uri()
+
+    def test_it_returns_the_root_attributes_of_the_consolidated_metadata(self, store):
+        assert forecast_month.read_store_attrs(store) == GOOD_ATTRS
+        assert forecast_month.read_store_attrs(store + "/") == GOOD_ATTRS
+
+    def test_a_store_that_is_not_there_raises(self, tmp_path):
+        with pytest.raises(Exception):
+            forecast_month.read_store_attrs((tmp_path / "missing.zarr").as_uri())
+
+    def test_the_tool_runs_end_to_end_on_the_real_reader(self, repo, store):
+        assert forecast_month.main(["--store-url", store, "--execute"], repo_root=repo) == 0
+        assert forecast_month.recorded_month(repo) == 562
+
+    def test_the_tool_fails_end_to_end_when_the_store_is_not_there(self, repo, tmp_path):
+        before = _snapshot(repo)
+        missing = (tmp_path / "missing.zarr").as_uri()
+        assert forecast_month.main(["--store-url", missing, "--execute"], repo_root=repo) == 1
+        assert {k: v for k, v in _snapshot(repo).items()} == before
+
+
+# ── The scaffold ────────────────────────────────────────────────────────────
+
+class TestTheScaffoldTemplate:
+    """A new model must not bring the calendar rule back."""
+
+    @pytest.fixture
+    def canonical(self, tmp_path):
+        path = tmp_path / "partitions.json"
+        path.write_text(json.dumps({**CANONICAL_WITHOUT_MONTH, "forecasting": {"last_complete_month": 600}}))
+        return path
+
+    def test_it_carries_the_recorded_month_in_the_form_the_tool_rewrites(self, canonical):
+        source = model_conventions.partitions_source("new_model", path=canonical)
+        assert forecast_month.carried_month(source) == 600
+
+    def test_its_partition_follows_the_month_and_the_steps(self, canonical):
+        source = model_conventions.partitions_source("new_model", path=canonical)
+        assert _generate_from(source)["forecasting"] == {"train": (121, 600), "test": (601, 637)}
+        assert _generate_from(source, steps=12)["forecasting"]["test"] == (601, 613)
+        moved = forecast_month.with_month(source, 610)
+        assert _generate_from(moved)["forecasting"] == {"train": (121, 610), "test": (611, 647)}
+
+    def test_it_cannot_read_the_clock(self, canonical):
+        assert _ways_to_reach_other_code(model_conventions.partitions_source("new_model", path=canonical)) == []
+
+    def test_it_refuses_when_no_month_is_recorded(self, tmp_path):
+        path = tmp_path / "partitions.json"
+        path.write_text(json.dumps(CANONICAL_WITHOUT_MONTH))
+        with pytest.raises(ValueError, match="last_complete_month"):
+            model_conventions.partitions_source("new_model", path=path)
