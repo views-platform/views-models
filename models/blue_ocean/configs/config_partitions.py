@@ -1,10 +1,6 @@
-from datetime import date
-
-
-def _current_month_id() -> int:
-    """VIEWS month_id for the current calendar month. Epoch: January 1980."""
-    today = date.today()
-    return (today.year - 1980) * 12 + today.month
+# Last complete month of UCDP data, as the views-datafactory store declares it.
+# Written by `python -m tools.partitions.forecast_month`. Do not edit by hand.
+LAST_COMPLETE_MONTH = 0
 
 
 
@@ -19,18 +15,18 @@ def generate(steps: int = 36) -> dict:
     Partition details:
         - 'calibration': Uses fixed index ranges for training and testing.
         - 'validation': Uses fixed index ranges for training and testing.
-        - 'forecasting': Uses the current month to dynamically determine training and testing index ranges.
+        - 'forecasting': Trains up to LAST_COMPLETE_MONTH and tests the months after it.
 
     Note:
-        - The 'forecasting' partition's 'train' and 'test' ranges are computed from the current month.
+        - The 'forecasting' partition's 'train' and 'test' ranges are computed from LAST_COMPLETE_MONTH.
     """
 
     def forecasting_train_range():
-        month_last = _current_month_id() - 1
+        month_last = LAST_COMPLETE_MONTH
         return (121, month_last)
 
     def forecasting_test_range(steps):
-        month_last = _current_month_id() - 1
+        month_last = LAST_COMPLETE_MONTH
         return (month_last + 1, month_last + 1 + steps)
 
     return {

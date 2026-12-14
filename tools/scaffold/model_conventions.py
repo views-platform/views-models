@@ -49,36 +49,44 @@ def canonical_partitions(path: Path = PARTITIONS_JSON) -> dict[str, dict[str, tu
     }
 
 
+def last_complete_month(path: Path = PARTITIONS_JSON) -> int:
+    """The forecasting month `tools.partitions.forecast_month` last wrote to `meta/partitions.json`."""
+    forecasting = json.loads(path.read_text()).get("forecasting")
+    if not forecasting or "last_complete_month" not in forecasting:
+        raise ValueError(
+            f"{path} records no forecasting.last_complete_month. "
+            "Run `python -m tools.partitions.forecast_month --execute` first."
+        )
+    return int(forecasting["last_complete_month"])
+
+
 def partitions_source(model_name: str, path: Path = PARTITIONS_JSON) -> str:
     """`config_partitions.py` with the canonical windows, in the shape the current models use."""
     w = canonical_partitions(path)
+    month = last_complete_month(path)
     return f'''"""Partition definitions for {model_name}.
 
 Defines temporal boundaries for each run type. The calibration and validation windows are a
 platform convention, not model-specific: they were copied from ``meta/partitions.json`` when this
 model was scaffolded, and the partition bump tool rewrites them across all models each year.
-Forecasting is dynamic from the current month.
+Forecasting follows LAST_COMPLETE_MONTH, the last complete month the data store declares.
 
 Month IDs use VIEWS encoding: month_id = (year - 1980) * 12 + month.
 """
 
-from datetime import date
-
-
-def _current_month_id() -> int:
-    """VIEWS month_id for the current calendar month. Epoch: January 1980."""
-    today = date.today()
-    return (today.year - 1980) * 12 + today.month
+# Last complete month of UCDP data, as the views-datafactory store declares it.
+# Written by `python -m tools.partitions.forecast_month`. Do not edit by hand.
+LAST_COMPLETE_MONTH = {month}
 
 
 def generate(steps: int = 36) -> dict:
     """Return partition dict with train/test month_id ranges."""
 
     def forecasting_train_range():
-        return (121, _current_month_id() - 1)
+        return (121, LAST_COMPLETE_MONTH)
 
     def forecasting_test_range(steps):
-        month_last = _current_month_id() - 1
+        month_last = LAST_COMPLETE_MONTH
         return (month_last + 1, month_last + 1 + steps)
 
     return {{
