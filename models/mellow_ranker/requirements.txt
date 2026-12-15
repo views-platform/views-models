@@ -7,4 +7,4 @@
 # views-hydranet#681). Floored identically in BOTH arms, because a matched pair must
 # install the same code (#738).
 views-hydranet>=0.1.16,<0.2.0
-views-datafactory>=1.9.0,<2.0.0
+views-datafactory>=1.24.0,<2.0.0

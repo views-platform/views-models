@@ -181,7 +181,7 @@ if [ ! -x "$VENV/bin/python" ]; then
     uv pip install --python "$VENV/bin/python" \
         "views-baseline>=1.5.0,<2.0.0" \
         "views-pipeline-core>=3.2.0,<4.0.0" \
-        "views-datafactory>=1.17.0,<2.0.0" || die "pip install failed"
+        "views-datafactory>=1.24.0,<2.0.0" || die "pip install failed"
     # register C-151: viewser pins toolz<0.12, which cannot import tlz submodules on Python 3.11
     # and breaks EVERY datafactory fetch. ⛔ MUST STAY THE LAST INSTALL — anything appended below
     # re-resolves this venv and can silently pull toolz back under 0.12 (happened 2026-09-29).

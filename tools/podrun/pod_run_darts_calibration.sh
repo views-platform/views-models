@@ -347,7 +347,7 @@ if [ ! -x "$VENV/bin/python" ]; then
     # import fails with ModuleNotFoundError: No module named 'views_pipeline_core'.
     uv pip install --python "$VENV/bin/python" \
         "views_r2darts2[manager] @ git+https://github.com/views-platform/views-r2darts2@0.2.4" \
-        "views-datafactory>=1.9.0,<2.0.0" || die "pip install failed"
+        "views-datafactory>=1.24.0,<2.0.0" || die "pip install failed"
     # register C-151: viewser pins toolz<0.12, which cannot import tlz submodules on Python
     # 3.11 and breaks EVERY datafactory fetch. Override after resolution.
     #

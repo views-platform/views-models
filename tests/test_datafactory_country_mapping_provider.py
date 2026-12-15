@@ -549,9 +549,16 @@ def test_the_skipped_guards_have_a_job_that_runs_them():
         f"{workflow.name} no longer names {Path(__file__).name}, so the guards it exists "
         f"to run are not being run by it."
     )
-    assert "views-datafactory>=1.13.0" in text, (
-        "the job's views-datafactory floor no longer matches the floor the sixteen #595 "
-        "members declare; the guards would run against a version the models do not use."
+    member = Path(__file__).resolve().parents[1] / "models" / "ashen_condor" / "requirements.txt"
+    declared = [
+        line.split("#", 1)[0].strip()
+        for line in member.read_text(encoding="utf-8").splitlines()
+        if line.split("#", 1)[0].strip().startswith("views-datafactory")
+    ]
+    assert len(declared) == 1, f"{member} should declare views-datafactory once: {declared}"
+    assert f'"{declared[0]}"' in text, (
+        f"the job installs a views-datafactory range other than the one the #595 members "
+        f"declare ({declared[0]}); the guards would run against a version the models do not use."
     )
 
 
