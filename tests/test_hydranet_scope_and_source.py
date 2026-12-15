@@ -40,6 +40,7 @@ from __future__ import annotations
 
 import ast
 import glob
+import re
 from pathlib import Path
 
 import pytest
@@ -56,11 +57,17 @@ REQUIRED_SOURCE = "views-datafactory"
 MIN_HYDRANETS = 20
 
 
+#: Either quote, any spacing around the colon. The selector used to be the exact substring
+#: `"algorithm": "HydraNet"`, so a config_meta.py written with single quotes or two spaces hid
+#: its model from every assertion here, and the floor above only notices when 18 are hidden.
+_IS_HYDRANET = re.compile(r"""['"]algorithm['"]\s*:\s*['"]HydraNet['"]""")
+
+
 def _hydranets() -> list[str]:
     return sorted(
         Path(p).parts[-3]
         for p in glob.glob(str(REPO / "models" / "*" / "configs" / "config_meta.py"))
-        if '"algorithm": "HydraNet"' in Path(p).read_text(encoding="utf-8")
+        if _IS_HYDRANET.search(Path(p).read_text(encoding="utf-8"))
     )
 
 
@@ -121,9 +128,9 @@ def test_the_discovery_found_the_fleet():
     """⛔ ADR-025: a check that cannot see its subject must FAIL, not pass over an empty list."""
     assert len(HYDRANETS) >= MIN_HYDRANETS, (
         f"only {len(HYDRANETS)} HydraNets discovered, expected at least {MIN_HYDRANETS}. "
-        "The selector is a raw substring match on '\"algorithm\": \"HydraNet\"' in config_meta.py; "
-        "a change in spacing or quoting there would empty this list and make every assertion "
-        "below vacuously true. Fix the selector, do not lower the floor."
+        "The selector is a text match on the `algorithm` entry of config_meta.py (either quote, "
+        "any spacing); a form it does not recognise would empty this list and make every "
+        "assertion below vacuously true. Fix the selector, do not lower the floor."
     )
 
 

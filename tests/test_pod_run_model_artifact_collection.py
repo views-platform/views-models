@@ -71,6 +71,9 @@ def _commit_something(repo: Path) -> str:
     ).stdout.strip()
 
 
+#: What `_run()` writes to `$OUT/.region`. Not a real region, on purpose: see `_run()`.
+PLANTED_REGION = "region_planted_by_the_fixture"
+
 def _run(
     tmp_path: Path,
     artefacts: dict[str, int | None],
@@ -90,7 +93,9 @@ def _run(
     # print `region: land` as a LITERAL, which no mutation of the gate could falsify — the
     # assertion below was sound only because a test in another file pinned the gate, a
     # coupling no reader of this file could see. Planted here so the line is a read value.
-    (out / ".region").write_text("land", encoding="utf-8")
+    # A value no script would hardcode: a PROVENANCE line printing the literal `land_gaul`
+    # would pass a fixture that plants `land_gaul`, and the line would be a literal again.
+    (out / ".region").write_text(PLANTED_REGION, encoding="utf-8")
     # The block runs `git -C $REPO rev-parse --short HEAD`, and that needs an actual
     # COMMIT. An empty repo returns nothing, the script falls back to "unknown", and a
     # PROVENANCE assertion against the fallback cannot tell a real sha from a hardcoded
@@ -624,7 +629,9 @@ def test_the_artefact_carries_its_own_lesson_count_and_commit():
         prov = proc.provenance
     assert "lessons:     300" in prov, prov
     assert "mode:        production" in prov, prov
-    assert "region:      land" in prov, prov
+    # The whole value, up to the text that follows it: `"region:      land" in prov` was
+    # satisfied by `land_gaul` and by `land` alike, so it could not tell the two apart.
+    assert f"region:      {PLANTED_REGION} (enforced" in prov, prov
 
 
 def test_a_rehearsal_artefact_says_so_in_the_directory_that_travels():
