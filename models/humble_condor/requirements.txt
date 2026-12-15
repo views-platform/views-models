@@ -19,4 +19,4 @@ views-pipeline-core>=3.2.0,<4.0.0
 # annotates and constructs a pd.DataFrame, identical on pandas 1.5.3.
 # Floored at 1.13.0: the 'land_gaul' region and country_month output are both
 # verified present there (measured 2026-10-22; 1.12.0 also has them).
-views-datafactory>=1.13.0,<2.0.0
+views-datafactory>=1.24.0,<2.0.0

@@ -118,16 +118,14 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 # truth and the one CI measures; a local run showing 47 is those two dirs, not a regression.
 # 45 -> 53 on 2026-11-03: EXP-03's eight arms, seeds 44-47, byte-identical requirements.txt to
 # the EXP-02 four. A working tree still holding the two `*tinyzero*` dirs reads 55, not 53.
-DEFERRED_PACKAGES: dict[str, str] = {
-    "views-datafactory": (
-        "#509: the three legs that run on rented hardware are floored at >=1.13.0 for the "
-        "credential-handling fixes (both postprocessor requirement files and the pod install); "
-        "the 63 model declarations stay at >=1.9.0 because they are unrelated to the delivery "
-        "and one is violet_visitor, owned by another session. "
-        "TRIGGER: #509 raising the remaining 63 declarations to >=1.13.0 — at which point this "
-        "entry is deleted, not amended, because the divergence it describes no longer exists."
-    ),
-}
+DEFERRED_PACKAGES: dict[str, str] = {}
+
+# ⛔ `views-datafactory` was the last entry above until 2026-12-15, and it is gone rather than
+# amended, which is what its own TRIGGER instructed. The divergence it described — 63 model
+# declarations at >=1.9.0 against the rented-hardware legs at >=1.13.0 — no longer exists:
+# every declaration is at >=1.24.0,<2.0.0, the first release whose country_month reader
+# counts events by their own coordinates (views-datafactory#785), so
+# `test_a_package_is_declared_the_same_way_everywhere` now covers the package.
 
 # ⛔ `views-pipeline-core` was the second entry above until #635, and it is gone rather than
 # amended, which is what its own TRIGGER instructed. The divergence it described — nineteen
@@ -757,41 +755,34 @@ def test_the_deferred_list_stays_small_enough_to_be_honest():
         )
 
 
-def test_the_deferral_trigger_counts_the_declarations_it_actually_describes():
-    """The number in the #509 trigger is load-bearing, so it is measured, not typed.
+def test_no_declaration_is_left_at_the_old_datafactory_floor():
+    """The #509 deferral is closed: it must stay closed in the files, not only in the note.
 
-    `DEFERRED_PACKAGES["views-datafactory"]` says "the N model declarations stay at >=1.9.0"
-    and "TRIGGER: #509 raising the remaining N". Whoever acts on that trigger floors N
-    declarations and deletes the entry — and the entry also suppresses the upper-bound rule,
-    so a declaration left behind loses two protections at once while the suite stays green.
-
-    The count said 34 and was correct until a new model directory arrived carrying its own
-    `views-datafactory>=1.9.0`. Nothing noticed, because prose does not fail.
+    Until 2026-12-15 `DEFERRED_PACKAGES["views-datafactory"]` excused 63 model declarations at
+    `>=1.9.0`, and this test measured that number so the note could not go stale. All of them
+    are now floored with every other declaration, and the entry is deleted. What is left to
+    guard is the thing the entry warned about: a declaration left behind at the old floor,
+    which a new model directory copied from an old one would bring back.
     """
-    def declares_unfloored(path: Path) -> bool:
-        # Parsed per line with comments stripped. Matching the raw text counted
-        # postprocessors/un_fao/requirements.txt, which is floored at >=1.13.0 on its
-        # requirement line and mentions >=1.9.0 twice in comments explaining the history.
-        # A guard that reads prose about the code instead of the code reports the wrong
-        # number with total confidence.
+    def declares_old_floor(path: Path) -> bool:
+        # Parsed per line with comments stripped: a requirements file may mention >=1.9.0 in
+        # a comment explaining the history, and prose about the code is not the code.
         for line in path.read_text(encoding="utf-8").splitlines():
             spec = line.split("#", 1)[0].strip()
             if spec.startswith("views-datafactory") and ">=1.9.0" in spec:
                 return True
         return False
 
-    unfloored = sorted(
+    left_behind = sorted(
         path.relative_to(REPO_ROOT).as_posix()
         for path in REPO_ROOT.glob("*/*/requirements.txt")
-        if declares_unfloored(path)
+        if declares_old_floor(path)
     )
-    note = DEFERRED_PACKAGES["views-datafactory"]
-    claimed = {int(m) for m in re.findall(r"(?:the|remaining) (\d+)", note)}
-    assert claimed == {len(unfloored)}, (
-        f"the views-datafactory deferral claims {sorted(claimed)} unfloored model "
-        f"declaration(s); there are {len(unfloored)}:\n  "
-        + "\n  ".join(unfloored)
-        + "\n\nUpdate the note, in BOTH sentences. Someone will act on this trigger by "
-        "flooring exactly that many files and deleting the entry; a file left behind loses "
-        "the upper-bound rule too, because this entry suppresses it."
+    assert not left_behind, (
+        "these still declare views-datafactory>=1.9.0, the floor the closed #509 deferral "
+        "covered:\n  " + "\n  ".join(left_behind)
+    )
+    assert "views-datafactory" not in DEFERRED_PACKAGES, (
+        "the views-datafactory deferral was deleted on 2026-12-15 because every declaration "
+        "is floored alike; re-adding it suppresses the upper-bound rule for the package."
     )

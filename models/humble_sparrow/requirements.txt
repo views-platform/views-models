@@ -25,4 +25,4 @@ views-pipeline-core>=3.2.0,<4.0.0
 # views-frames at 3.0.0, and that floor belongs to chrome_box, which reconciles — this
 # member does not. Claiming a requirement this source does not have is the false precision
 # ensembles/chrome_box/requirements.txt exists to argue against.
-views-datafactory>=1.17.0,<2.0.0
+views-datafactory>=1.24.0,<2.0.0

@@ -34,7 +34,7 @@ LEVELS: dict[str, dict[str, str]] = {
 #: tests/test_requirements_hygiene.py sees one form per package.
 SHARED_REQUIREMENTS = (
     "views-pipeline-core>=3.2.0,<4.0.0",
-    "views-datafactory>=1.13.0,<2.0.0",
+    "views-datafactory>=1.24.0,<2.0.0",
 )
 
 RELEASE_VERSION = re.compile(r"^(\d+)\.(\d+)\.(\d+)$")
