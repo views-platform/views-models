@@ -344,7 +344,7 @@ nohup setsid bash tools/podrun/pod_run_model.sh <model> \
 `setsid` matters: the run must survive your SSH session closing and your laptop sleeping.
 
 It refuses before spending GPU time if `.netrc` is missing, if `total_lessons` is still a
-throwaway value, if `REGION` is not `"land"`, if the Appwrite client is not importable, or
+throwaway value, if `REGION` is not `"land_gaul"`, if the Appwrite client is not importable, or
 if the converter is absent.
 
 ### Rehearsing the chain first
@@ -459,7 +459,7 @@ horizon with nothing downstream able to tell. The window is checked and the slic
 otherwise.
 
 It refuses rather than writing a partial slice: no `by_*` directories, a target missing from an
-origin, a window that is not exactly 36 contiguous months, a row count that is not 64,818, a
+origin, a window that is not exactly 36 contiguous months, a row count that is not 64,742 (64,818 for a run made before 2026-12-15: pass `--expected-rows 64818`), a
 draw count that disagrees between targets or between endpoints, a non-finite probability, or an
 archive whose entry count does not match what was written. A refusal part-way through removes
 what it had already written, so a half-slice never reaches the rsync.
@@ -914,7 +914,7 @@ it. A stopped pod still bills for its volume, at double the running rate.
 |---|---|---|
 | `.netrc` missing or wrong login | Refuses in preflight, seconds in | Step 2.3; check the login is *yours* |
 | `total_lessons` still a throwaway value | Refuses in preflight | Restore to 300, or re-clone |
-| `REGION` is not `"land"` | Refuses in preflight | Wrong branch or an edited config |
+| `REGION` is not `"land_gaul"` | Refuses in preflight | Wrong branch or an edited config |
 | Sampling collapses to ~0.1 steps/s | Runs, produces correct output, takes ~8× as long | Terminate; the machine is undersized (Ground rule 1) |
 | Pod dies mid-run | Everything on `/workspace` survives; the run does not | Restart the model; the volume persists |
 | Fewer than 13 parquets | `STATUS` is `FAILED:collapse` | `run.log` names the origin and the reason |

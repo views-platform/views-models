@@ -73,9 +73,11 @@ from pathlib import Path
 
 import numpy as np
 
-#: Global land, PRIO-GRID 0.5 degree. The arms are all REGION="land" and the runner refuses
+#: GAUL land, PRIO-GRID 0.5 degree. The arms are all REGION="land_gaul" and the runner refuses
 #: anything else, so a different count means the slice is not of the run we think it is.
-EXPECTED_ROWS = 64818
+#: It was 64818 (REGION="land") until 2026-12-15, when every HydraNet changed region together.
+#: A run made before that day holds 64,818 rows per month: slice it with --expected-rows 64818.
+EXPECTED_ROWS = 64742
 
 #: The forecast window every arm declares: 36 steps, h=1 .. h=36. The far endpoint is derived
 #: from the near one and this number, never read off the data — see the docstring.
@@ -215,7 +217,7 @@ def slice_one(target_dir: Path, out_dir: Path, expected_rows: int, steps: int) -
 
     # ⛔ THE ENDPOINTS MUST CARRY THE SAME SUPPORT, not merely the same NUMBER of rows.
     # The per-endpoint check above compares a COUNT against `expected_rows`, and two endpoints
-    # can both hold 64,818 rows over different sets of grid cells. Downstream,
+    # can both hold the expected number of rows over different sets of grid cells. Downstream,
     # `score_v2_horizons._support_keys` derives support from the (month, unit) keys, so a unit
     # set that differs between endpoints shrinks the support silently — the readout still
     # computes, on fewer cells than it reports. Raised by the views-hydranet seat 2026-11-02;

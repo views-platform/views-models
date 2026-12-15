@@ -73,9 +73,23 @@ committed by #377, which closes #127).
 
 ### 3. The producer's extent is a different fact and is not governed here.
 
-`rusty_bucket` forecasts **`land`, 64,818 cells**; the delivery boundary curates that to
-**`land_gaul`, 64,742**, by removing 76 sub-Antarctic cells outside FAO GAUL 2024. That
-reduction is owned by `views_postprocessing/delivery/coverage.py`.
+When this ADR was written `rusty_bucket` forecast **`land`, 64,818 cells**; the delivery
+boundary curated that to **`land_gaul`, 64,742**, by removing the 76 land cells that FAO
+GAUL 2024 assigns to no country. That reduction is owned by
+`views_postprocessing/delivery/coverage.py`.
+
+> **Amendment 2026-12-15.** Every HydraNet model, the eight `rusty_bucket` members among
+> them, now declares `REGION = "land_gaul"` (Simon's decision; all 37 together, because
+> views-hydranet ADR-077 requires one region for the fleet). A producer manifest written
+> from that day on reads 64742, the same as the delivered one, and the boundary's curation
+> finds nothing to remove. The rule of this section is unchanged: the producer's extent and
+> the delivered coverage are two declarations, and neither is derived from the other. The
+> run-0 table below describes run-0 and stays as it is.
+>
+> The 76 cells are not sub-Antarctic, as this ADR first said. Measured 2026-12-15 on store
+> build v1.23.0: their centres run from 54.75°S to 82.75°N, 29 of them north of 60°N; they
+> hold no UCDP deaths or events in 1990-01..2026-10 and about 10,300 people, of whom about
+> 9,900 in one Maldives cell.
 
 **Run-0 has two manifests and they legitimately disagree.** Naming which one you mean is the
 whole point:

@@ -20,9 +20,12 @@ model_name = ModelPathManager.get_model_name_from_path(__file__)
 # Zarr over HTTP requires ~/.netrc credentials (see README.md).
 ZARR_URL = DEFAULT_REMOTE.zarr_url
 
-# 64,818 PRIO-GRID land cells (global coverage, excluding water) — runbook #499 Step 1;
-# africa_me_legacy (13,110 cells) until 2026-09-19. The FAO delivery cuts land_gaul from this.
-REGION = "land"
+# 64,742 PRIO-GRID cells: global land that FAO's GAUL 2024 boundaries assign to a country.
+# It was `land` (64,818) until 2026-12-15, and africa_me_legacy (13,110) until 2026-09-19.
+# The 76 cells dropped hold no UCDP deaths or events in 1990-01..2026-10 (measured on store
+# build v1.23.0), so every model input is unchanged; only the rows written change. Every
+# HydraNet declares the same region (views-hydranet ADR-077): change all of them or none.
+REGION = "land_gaul"
 
 # UCDP field names as stored in the zarr store
 FACTORY_FEATURES = ["ged_sb_best", "ged_ns_best", "ged_os_best", "gaul0_code"]

@@ -126,10 +126,12 @@ def declared_coverage(consumer: str = "un_fao") -> str:
     rejects, and it is what this repository did until ADR-021 — with the copy the
     manager actually reads being the one nothing checked (register C-110, C-133).
 
-    **This is the delivered coverage, not the producer's extent.** `rusty_bucket`
-    forecasts `land` (64,818 cells); the delivery boundary curates that to `land_gaul`
-    (64,742) by removing 76 sub-Antarctic cells outside FAO GAUL 2024. That reduction
-    is owned by `views_postprocessing/delivery/coverage.py`, not by this function.
+    **This is the delivered coverage, not the producer's extent.** They are two
+    declarations that may differ. Until 2026-12-15 `rusty_bucket` forecast `land`
+    (64,818 cells) and the delivery boundary removed the 76 land cells FAO GAUL 2024
+    assigns to no country; since then its members declare `land_gaul` too, and the
+    boundary finds nothing to remove. The reduction and its check are owned by
+    `views_postprocessing/delivery/coverage.py`, not by this function.
 
     Raises rather than defaulting, for the same reason as `declared_max_age_days`:
     a fallback region would re-create the defect with one of the copies invisible.

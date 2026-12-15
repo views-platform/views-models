@@ -290,6 +290,30 @@ def test_it_refuses_a_row_count_that_is_not_the_land_cell_count(pod):
     assert "rows, expected" in result.stderr
 
 
+def test_it_refuses_fewer_rows_than_the_cell_count(pod):
+    """The check is equality, not an upper bound: a slice missing cells is as wrong as one
+    with extra cells, and `rows > expected_rows` passed every test until this one."""
+    repo, out, source = pod
+    _write_target(source / "origin_1" / "by_ns_best", rows=ROWS - 1)
+    result = _run(repo, out)
+    assert result.returncode == 1
+    assert "rows, expected" in result.stderr
+
+
+def test_the_production_default_refuses_a_run_made_on_all_land(tmp_path):
+    """Every HydraNet moved from `land` (64,818 cells) to `land_gaul` (64,742) on 2026-12-15.
+
+    A run made before that day holds 64,818 rows per month, and the files do not say which
+    region produced them. The production default must refuse such a run rather than slice it
+    as if it were a current one; slicing it is a deliberate act, `--expected-rows 64818`.
+    """
+    module = _module()
+    target = tmp_path / "origin_0" / "by_sb_best"
+    _write_target(target, rows=64_818)
+    with pytest.raises(module.Refuse, match="64818 rows, expected 64742"):
+        module.slice_one(target, tmp_path / "out", module.EXPECTED_ROWS, STEPS)
+
+
 def test_it_refuses_a_non_finite_gate_probability(pod):
     repo, out, source = pod
     _write_target(source / "origin_0" / "by_os_best", value=np.nan)
@@ -370,8 +394,8 @@ def test_the_production_defaults_are_what_the_pod_needs():
     success is precisely what this file is here to prevent.
     """
     module = _module()
-    assert module.EXPECTED_ROWS == 64818, (
-        "the global-land cell count is the shape check that catches slicing an array this "
+    assert module.EXPECTED_ROWS == 64742, (
+        "the GAUL-land cell count (REGION='land_gaul', every HydraNet since 2026-12-15) is the shape check that catches slicing an array this "
         "script does not understand"
     )
     assert module.EXPECTED_STEPS == 36, (

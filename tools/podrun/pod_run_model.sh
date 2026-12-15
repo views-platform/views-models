@@ -333,8 +333,8 @@ if not requested and lessons < 300:
 
 region = getattr(load("config_queryset"), "REGION", None)
 print("REGION:", region)
-if region != "land":
-    sys.exit("REGION is %r, expected 'land' - this would not be a global-land run" % region)
+if region != "land_gaul":
+    sys.exit("REGION is %r, expected 'land_gaul' - this would not be a global-land run" % region)
 # Recorded for PROVENANCE for the same reason as .lessons above, and for one more: a
 # PROVENANCE line that is a hardcoded literal cannot be falsified by deleting the gate it
 # describes. Written only on the line AFTER the gate passed, so its presence is the gate's
