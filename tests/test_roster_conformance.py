@@ -588,7 +588,7 @@ class TestCollapseDeclaration:
             "not be the estimator the model declares"
         )
 class TestDatafactorySource:
-    """Every pinned member reads views-datafactory at global land (``REGION = "land"``).
+    """Every pinned member reads views-datafactory at GAUL land (``REGION = "land_gaul"``).
 
     The source migration is exempt for in-flight models, for the same reason the value
     pins are: violet_visitor was not migrated by S2 (#365), which covered the other
@@ -616,10 +616,15 @@ class TestDatafactorySource:
         to ``land`` (64,818 — what the FAO delivery cuts ``land_gaul`` from). The old
         assertion was ``"africa_me_legacy" in text``, which a comment recording the history
         satisfies; this one reads the line that decides.
+
+        2026-12-15: the roster, with every other HydraNet, moved from ``land`` to ``land_gaul``
+        (64,742), the cells the FAO delivery holds. See ``test_hydranet_scope_and_source.py``.
         """
         m = re.search(r'^REGION\s*=\s*"([a-z_]+)"', _queryset_text(model_name), re.MULTILINE)
         assert m, f"{model_name} has no REGION assignment"
-        assert m.group(1) == "land", f"{model_name} REGION is {m.group(1)!r}, not 'land'"
+        assert m.group(1) == "land_gaul", (
+            f"{model_name} REGION is {m.group(1)!r}, not 'land_gaul'"
+        )
 
     @pytest.mark.parametrize("model_name", PINNED_MODELS)
     def test_no_viewser_import(self, model_name):

@@ -370,8 +370,8 @@ def test_the_production_defaults_are_what_the_pod_needs():
     success is precisely what this file is here to prevent.
     """
     module = _module()
-    assert module.EXPECTED_ROWS == 64818, (
-        "the global-land cell count is the shape check that catches slicing an array this "
+    assert module.EXPECTED_ROWS == 64742, (
+        "the GAUL-land cell count (REGION='land_gaul', every HydraNet since 2026-12-15) is the shape check that catches slicing an array this "
         "script does not understand"
     )
     assert module.EXPECTED_STEPS == 36, (

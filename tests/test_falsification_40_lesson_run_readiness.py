@@ -134,7 +134,7 @@ def _extract_cfgcheck() -> str:
     return m.group(1)
 
 
-def _make_model(tmp_path: Path, lessons_body: str, region: str = '"land"') -> Path:
+def _make_model(tmp_path: Path, lessons_body: str, region: str = '"land_gaul"') -> Path:
     """A fixture model directory inside a real git repo.
 
     Real git, because the leftover-patch detector runs `git status --porcelain`; a fake
@@ -274,6 +274,18 @@ class TestRehearsalPatchesOnlyThePodAndProvesIt:
         model = _make_model(tmp_path, PRODUCTION_CONFIG, region='"africa"')
         r = _run_cfgcheck(model, tmp_path / "out")
         assert r.returncode != 0 and "REGION" in (r.stdout + r.stderr)
+
+    def test_the_region_gate_refuses_all_land(self, tmp_path):
+        """`land` was the required region until 2026-12-15 and is the likeliest wrong value:
+        a clone or a model folder from before that day still declares it. Such a run would
+        write 64,818 rows per month beside siblings writing 64,742, so it must not start."""
+        model = _make_model(tmp_path, PRODUCTION_CONFIG, region='"land"')
+        out = tmp_path / "out"
+        r = _run_cfgcheck(model, out)
+        assert r.returncode != 0 and "expected 'land_gaul'" in (r.stdout + r.stderr), (
+            r.stdout + r.stderr
+        )
+        assert not (out / ".region").exists(), "a refused run must not record a gated region"
 
 
 class TestTheRehearsalFlagIsActuallyParsed:

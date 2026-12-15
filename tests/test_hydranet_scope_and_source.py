@@ -1,18 +1,25 @@
-"""Every HydraNet pulls the `land` scope from the VIEWS data factory, and nothing else.
+"""Every HydraNet pulls the `land_gaul` scope from the VIEWS data factory, and nothing else.
 
 Both values are **policy, not emergent agreement**, which is why this file pins the literals
-`"land"` and `"views-datafactory"` rather than deriving them from the majority the way
+`"land_gaul"` and `"views-datafactory"` rather than deriving them from the majority the way
 `test_hydranet_grid_column_names.py` derives the grid column name. The distinction matters:
 
   - A grid *column name* is whatever the producer emits. If the factory renamed it platform-wide,
     all 27 models should move together and that is not a defect — so the expected value is the
     majority, and the failure is one model drifting away from its siblings.
-  - A *scope* and a *data source* are chosen. If all 27 drifted to `land_gaul` or back to viewser
-    together, a majority-derived check would still pass while the thing it exists to protect was
-    gone. So the expected value is written down.
+  - A *scope* and a *data source* are chosen. If the whole fleet drifted to another region or back
+    to viewser together, a majority-derived check would still pass while the thing it exists to
+    protect was gone. So the expected value is written down.
+
+The scope was `land` (64,818 cells) until 2026-12-15. On that day Simon decided to move every
+HydraNet to `land_gaul` (64,742: the land cells FAO's GAUL 2024 boundaries assign to a country),
+all 37 at once, because views-hydranet's ADR-077 requires one region for the fleet. The 76 cells
+dropped hold no UCDP deaths or events in 1990-01..2026-10 (measured on store build v1.23.0), so
+the model's inputs are the same numbers; what changes is the rows each forecast file holds.
+Changing the scope again is the same kind of act: a decision, written here, for all of them.
 
 ⛔ Read the dict `generate()` RETURNS, not the module-level `REGION` constant. A config can
-declare `REGION = "land"` and return something else in the descriptor; `generate()`'s dict is what
+declare `REGION = "land_gaul"` and return something else in the descriptor; `generate()`'s dict is what
 the loader consumes (via `get_queryset()`), so that is where the value has to be right.
 
 ⛔ AND READ IT WITH `ast`, NOT BY IMPORTING THE MODULE. Every HydraNet queryset opens with
@@ -42,7 +49,7 @@ pytestmark = pytest.mark.beige
 REPO = Path(__file__).resolve().parents[1]
 
 #: ⛔ POLICY, not a measurement — see the module docstring for why these are literals.
-REQUIRED_REGION = "land"
+REQUIRED_REGION = "land_gaul"
 REQUIRED_SOURCE = "views-datafactory"
 
 #: Below this, the glob has broken rather than the fleet having shrunk (ADR-025).
@@ -126,9 +133,10 @@ def test_a_hydranet_pulls_the_land_scope(name):
     region = _descriptor(name).get("region")
     assert region == REQUIRED_REGION, (
         f"{name} pulls region={region!r}, not {REQUIRED_REGION!r}. "
-        f"`land` is 64,818 PRIO-GRID land cells; `land_gaul` is the FAO delivery's cut of it and "
-        f"is a different fleet of cells, so a model on the wrong one is not comparable with its "
-        f"siblings even when every other setting matches."
+        f"`land_gaul` is the 64,742 land cells GAUL 2024 assigns to a country; `land` is 64,818 and "
+        f"is a different set of cells, so a model on the wrong one writes different rows from its "
+        f"siblings even when every other setting matches. The fleet changes region together "
+        f"(views-hydranet ADR-077), by a decision recorded in this file's docstring."
     )
 
 

@@ -385,7 +385,7 @@ def test_a_clean_run_reports_ok_and_leaves_a_verifiable_gate(tmp_path):
     that cannot see its subject and reports a verdict anyway (ADR-025, and the eight instances
     the register holds of it).
 
-    So this one runs at the PRODUCTION dimensions — 64,818 land cells, 36 months — because the
+    So this one runs at the PRODUCTION dimensions — 64,742 GAUL-land cells, 36 months — because the
     script passes `slice_gate_posterior.py` no overrides and the defaults are what the pod
     uses. A fixture-sized posterior would be refused by the slicer, and the only way to make
     this pass with a small fixture would be to let the script weaken the slicer's bounds,
@@ -401,7 +401,7 @@ def test_a_clean_run_reports_ok_and_leaves_a_verifiable_gate(tmp_path):
     shutil.rmtree(source)
     target = source / "origin_0" / "by_sb_best"
     target.mkdir(parents=True)
-    rows, steps = 64_818, 36
+    rows, steps = 64_742, 36
     rng = np.random.default_rng(0)
     np.save(target / "y_pred.npy", rng.random((rows * steps, 1), dtype=np.float32))
     np.savez(
@@ -472,7 +472,7 @@ def test_it_refuses_to_certify_an_arm_whose_pull_was_never_compared(tmp_path):
     shutil.rmtree(source)
     target = source / "origin_0" / "by_sb_best"
     target.mkdir(parents=True)
-    rows, steps = 64_818, 36
+    rows, steps = 64_742, 36
     rng = np.random.default_rng(0)
     np.save(target / "y_pred.npy", rng.random((rows * steps, 1), dtype=np.float32))
     np.savez(

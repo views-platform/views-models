@@ -1042,7 +1042,7 @@ def test_check_config_records_the_region_it_gated_on():
         out = tmp_path / "deliver"
         out.mkdir()
         cfg = tmp_path / "config_queryset.py"
-        cfg.write_text('REGION = "land"\n', encoding="utf-8")
+        cfg.write_text('REGION = "land_gaul"\n', encoding="utf-8")
         runner = tmp_path / "gate.py"
         runner.write_text(
             "import importlib.util, os, sys\n"
@@ -1063,7 +1063,7 @@ def test_check_config_records_the_region_it_gated_on():
         contents = written.read_text(encoding="utf-8").strip() if written.is_file() else ""
 
     assert proc.returncode == 0, proc.stdout + proc.stderr
-    assert contents == "land", (
+    assert contents == "land_gaul", (
         f"check_config passed its REGION gate without recording what it gated on, so "
         f"PROVENANCE's region line falls back to `unknown` — or, worse, reports the region "
         f"a previous attempt in this directory passed. Got {contents!r}.\n"

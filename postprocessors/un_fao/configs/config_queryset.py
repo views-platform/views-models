@@ -40,9 +40,10 @@ ZARR_URL = DEFAULT_REMOTE.zarr_url
 # Today: `land_gaul`, 64,742 cells = global land ∩ FAO-GAUL coverage. To change it,
 # edit `coverage` in deliveries/un_fao.py; nothing here needs touching.
 #
-# Not to be confused with the producer's extent: rusty_bucket forecasts `land` (64,818)
-# and the delivery boundary removes 76 sub-Antarctic cells outside GAUL 2024. That
-# curation belongs to views_postprocessing/delivery/coverage.py.
+# Not to be confused with the producer's extent, which is declared in each member model's
+# own queryset. Until 2026-12-15 rusty_bucket forecast `land` (64,818) and the delivery
+# boundary removed the 76 land cells GAUL 2024 assigns to no country; its members declare
+# `land_gaul` since. That curation belongs to views_postprocessing/delivery/coverage.py.
 _REPO_ROOT = Path(__file__).resolve().parents[3]
 if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
