@@ -18,7 +18,7 @@ def get_hp_config():
         "skip_predictions_delivery": True,
         "hurdle_strategy": "quantiles",
         "target_transform": "log1p",
-        "train_months": 24,
+        "train_months": "all",
         "extended_conflict_features": False,
         "parameters": {
             # model_clf: SkXGBClassifier — binary stage, P(lr_ged_sb > 0).
