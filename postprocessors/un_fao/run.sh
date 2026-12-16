@@ -91,7 +91,30 @@ POSTPROCESSOR_ENV_NAME="views-postprocessing"
 #      Verify this one by what it refuses, as with 1.4.0:
 #
 #        grep -n 'arr.shape\[0\] == 0' <views_postprocessing path>/delivery/draws.py
-VIEWS_POSTPROCESSING_PIN="1.5.0"
+#
+#   6. Moved to 1.5.2 on 2026-12-16 (#817). **This move is made for FAO, and only this
+#      launcher makes it.** 1.5.2 (tag on views-postprocessing main, 306c400) carries the
+#      GAUL lookup FAO has today plus four exception cells (views-postprocessing#385, its
+#      `docs/fao_exception_cells.md` and `data/gaul_lookup_exceptions.csv`): cell 174669
+#      goes from Israel to Palestine / Gaza Strip, and cells 175108, 176526 and 176527 go
+#      from the United States to Mexico. Each holds, by area, mostly the first country and,
+#      by recorded deaths, almost only the second. Every other label is unchanged. The
+#      maintainer chose this on 2026-12-16 for this delivery; the lookup rebuilt on
+#      views-datafactory's corrected labels comes in a later one.
+#
+#      `postprocessors/un_crafd/run.sh` stays on 1.5.0 on purpose. The exception cells
+#      live in the one lookup file both products read, so moving CRAF'd would relabel its
+#      delivery too, and nobody has decided that. The two launchers still install into one
+#      prefix (item 5, C-139); what makes a split pin safe now is that the shared body
+#      installs this pin on every run and aborts if the installed ref is not the pin
+#      (#385). A CRAF'd run in between downgrades the prefix; the next FAO run puts 1.5.2
+#      back or stops.
+#
+#      Verify this one by what it carries:
+#
+#        python -c "import views_postprocessing, pathlib; \
+#          print((pathlib.Path(views_postprocessing.__file__).parent / 'data/gaul_lookup_exceptions.csv').read_text())"
+VIEWS_POSTPROCESSING_PIN="1.5.2"
 
 script_path=$(dirname "$(realpath "$0")")
 # shellcheck source=../../tools/launcher/postprocessor.sh
