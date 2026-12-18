@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Publish an ALREADY-POOLED, already-reconciled forecast to the production shelf.
+"""Publish an ALREADY-POOLED forecast to the production shelf, as reconciled as its ensemble declares.
 
 WHY THIS EXISTS. `un_crafd` does not read a forecast from local disk — it reads the Appwrite
 `production_forecasts` shelf (views-postprocessing `crafd/managers/crafd.py:222` ->
@@ -36,6 +36,10 @@ USAGE
     # the real thing, after reading the above
     python -m tools.shelf.publish_pooled_forecast --pool <same> --publish
 
+    # the FAO ensemble, which declares no reconciliation: no residual, reconciled=False
+    python -m tools.shelf.publish_pooled_forecast --ensemble rusty_bucket \\
+        --pool ensembles/rusty_bucket/data/generated/predictions_forecasting_<YYYYMMDD_HHMMSS>
+
 IT LOADS ITS OWN ENVIRONMENT, so it needs no wrapper. The eight non-secret coordinates are
 exported from views-appwrite's `coordinate_registry.toml` through that registry's own canonical
 reader (`--registry` to point elsewhere, `--no-env-load` to opt out); the one secret,
@@ -50,20 +54,38 @@ and cheaper, not a second implementation.
 ⛔ It also refuses to publish from an interpreter whose views-pipeline-core differs from the one
 the MANIFEST says built the pool, because the publisher stamps its own self-reported version
 into every shard's provenance. `--allow-version-mismatch` overrides that, deliberately loudly.
+
+RECONCILED OR NOT IS READ FROM THE ENSEMBLE, NEVER CHOSEN HERE (views-models#816). The first
+ensemble published this way, `chrome_box`, reconciles to its country twin, so this script
+passed `reconciled=True` and required the residual verdict. `rusty_bucket` (the FAO ensemble)
+declares `"reconciliation": None`, and pipeline-core publishes it with
+`reconciled=bool(ctx.reconciliation)`, i.e. False (`prediction_frame_ensemble.py`,
+`_publish_sampled_forecast`). So the flag is taken from `ensembles/<e>/configs/config_meta.py`:
+an ensemble that declares a reconciliation must still show `✅ FULLY RECONCILED`; one that
+declares none is published with `reconciled=False` and no residual is looked for. There is no
+command-line switch for it, because a switch could put a claim on the shelf that the ensemble
+does not make.
+
+With the residual guard not applying to an unreconciled ensemble, what ties a pool to the name
+it is published under is the draw count: it must equal the ensemble's own
+`expected_models x expected_samples_per_model` (`config_hyperparameters.py`).
 """
 
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import os
 import re
 import subprocess
 import sys
 from pathlib import Path
 
-#: The three pgm targets `chrome_box` pools, in `config_meta.py`'s order. Named rather than
-#: globbed: a glob would publish whatever happens to be on disk, and a pool missing a target
-#: is exactly the case `_refuse_a_partial_pool` exists to stop.
+#: The three regression targets on the wire, in `config_meta.py`'s order. `chrome_box` pools
+#: exactly these. `rusty_bucket` pools three `by_*` targets as well; pipeline-core withholds
+#: those from the store (they are not in `INTERNAL_TO_WIRE_TARGET`), so they are not published
+#: here either. Named rather than globbed: a glob would publish whatever happens to be on
+#: disk, and a pool missing a target is exactly the case `_refuse_a_partial_pool` exists to stop.
 TARGETS = ("lr_sb_best", "lr_ns_best", "lr_os_best")
 
 #: `prediction_frame_ensemble.py:781` builds the run identity as
@@ -72,6 +94,9 @@ TARGETS = ("lr_sb_best", "lr_ns_best", "lr_os_best")
 #: than invented. The timestamp comes from the pool directory, which is the only place on this
 #: machine that still knows it.
 REPO = Path(__file__).resolve().parents[2]
+
+#: Where an ensemble's own configuration is read from (`<name>/configs/config_meta.py`).
+ENSEMBLES = REPO / "ensembles"
 
 #: The owned registry, read rather than copied (þing-01's read-don't-copy rule). Overridable
 #: with --registry for a checkout that does not sit beside views-appwrite.
@@ -259,10 +284,61 @@ def refuse_a_partial_pool(pool: Path, targets: tuple[str, ...]) -> None:
         )
 
 
+def _configuration(ensemble: str, file_name: str, function_name: str) -> dict:
+    """One of the ensemble's own configuration dictionaries, loaded from its file by path."""
+    path = ENSEMBLES / ensemble / "configs" / file_name
+    if not path.is_file():
+        raise Refuse(
+            f"{path} does not exist, so nothing says whether {ensemble!r} is reconciled or how "
+            f"many draws it pools. Refusing: the name given with --ensemble is stamped into "
+            f"every shard, and it must be an ensemble of this repository."
+        )
+    spec = importlib.util.spec_from_file_location(f"_publish_{ensemble}_{path.stem}", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return getattr(module, function_name)()
+
+
+def what_the_ensemble_declares(ensemble: str) -> tuple[str | None, int]:
+    """(reconciliation, draws) as the ensemble's own configuration files state them.
+
+    `reconciliation` is `config_meta.py`'s value: a method name, or None for an ensemble that
+    does not reconcile. `draws` is `expected_models x expected_samples_per_model` from
+    `config_hyperparameters.py` (ADR-015).
+
+    ⛔ A missing key refuses. Reading an absent `reconciliation` as "none" would publish a
+    reconciling ensemble with `reconciled=False` and skip the residual guard (ADR-025).
+    """
+    meta = _configuration(ensemble, "config_meta.py", "get_meta_config")
+    if "reconciliation" not in meta:
+        raise Refuse(
+            f"ensembles/{ensemble}/configs/config_meta.py has no `reconciliation` key. Absence "
+            f"is not a pass (ADR-025): the ensemble must say which reconciliation it uses, or "
+            f"None. Nothing was read as a default."
+        )
+    reconciliation = meta["reconciliation"]
+    if reconciliation is not None and not (isinstance(reconciliation, str) and reconciliation):
+        raise Refuse(
+            f"ensembles/{ensemble}/configs/config_meta.py declares reconciliation="
+            f"{reconciliation!r}, which is neither a method name nor None."
+        )
+    hyperparameters = _configuration(ensemble, "config_hyperparameters.py", "get_hp_config")
+    counts = [hyperparameters.get(key) for key in ("expected_models", "expected_samples_per_model")]
+    if not all(isinstance(count, int) and not isinstance(count, bool) and count > 0 for count in counts):
+        raise Refuse(
+            f"ensembles/{ensemble}/configs/config_hyperparameters.py must declare "
+            f"`expected_models` and `expected_samples_per_model` as positive whole numbers; it "
+            f"has {counts}. Without them nothing ties this pool to {ensemble!r}."
+        )
+    return reconciliation, counts[0] * counts[1]
+
+
 def refuse_unless_the_residual_says_fully(pool: Path) -> Path:
     """⛔ THE GUARD THAT MATTERS, and the only one that is about truth rather than shape.
 
-    This script passes `reconciled=True`, which becomes `provenance.reconciled` in every shard
+    For an ensemble that declares a reconciliation, this script passes `reconciled=True`. It is
+    not called for an ensemble that declares none (see `what_the_ensemble_declares`).
+    The flag becomes `provenance.reconciled` in every shard
     header and is what `deliveries/un_crafd.py`'s `REQUIRE.reconciled` asserts. It is a claim
     that reaches a UN partner.
 
@@ -375,13 +451,21 @@ def main(argv: list[str] | None = None) -> int:
 
     run_id, run_type = run_identity(pool, args.ensemble)
     refuse_a_partial_pool(pool, TARGETS)
-    residual = refuse_unless_the_residual_says_fully(pool)
+    reconciliation, declared_draws = what_the_ensemble_declares(args.ensemble)
+    # ⛔ The one place the claim is decided. An ensemble that reconciles must prove it; one
+    # that does not is published saying so. Never a flag, never a default.
+    reconciled = reconciliation is not None
+    residual = refuse_unless_the_residual_says_fully(pool) if reconciled else None
 
     print(f"pool:      {pool}")
     print(f"run_id:    {run_id}   (derived from the directory name)")
     print(f"run_type:  {run_type}")
     print(f"level:     {args.level}")
-    print(f"residual:  {residual}  — ✅ FULLY RECONCILED")
+    if reconciled:
+        print(f"residual:  {residual}  — ✅ FULLY RECONCILED ({args.ensemble} declares {reconciliation!r})")
+    else:
+        print(f"residual:  not applicable — {args.ensemble} declares no reconciliation; "
+              f"publishing with reconciled=False")
 
     # ⛔ ORDER IS LOAD-BEARING. Everything above costs nothing and needs no credential. The
     # environment is settled HERE, before `load_pf` reads ~27 GiB, because the failure this
@@ -432,7 +516,15 @@ def main(argv: list[str] | None = None) -> int:
             f"targets disagree on the draw count: {sorted(draw_counts)}. One of them is not "
             f"from this run, and the shelf would carry a run whose streams cannot be pooled."
         )
-    print(f"\n  all three agree at {draw_counts.pop():,} draws")
+    draws = draw_counts.pop()
+    if draws != declared_draws:
+        raise Refuse(
+            f"the pool holds {draws:,} draws per row, but {args.ensemble!r} declares "
+            f"{declared_draws:,} (expected_models x expected_samples_per_model). This pool is "
+            f"not a complete forecast of that ensemble: it is short of a member, or it belongs "
+            f"to another ensemble. Nothing was sent."
+        )
+    print(f"\n  all three agree at {draws:,} draws, which is what {args.ensemble} declares")
 
     if not args.publish:
         print()
@@ -467,7 +559,7 @@ def main(argv: list[str] | None = None) -> int:
             internal_target=target,
             run_id=run_id,
             level=args.level,
-            reconciled=True,
+            reconciled=reconciled,
         )
         print(f"  manifest: {manifest}")
 

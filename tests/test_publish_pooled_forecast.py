@@ -33,6 +33,7 @@ REPO = Path(__file__).resolve().parents[1]
 if str(REPO) not in sys.path:
     sys.path.insert(0, str(REPO))
 
+import tools.shelf.publish_pooled_forecast as tool  # noqa: E402
 from tools.shelf.publish_pooled_forecast import (  # noqa: E402
     POOL_DIR,
     REQUIRED,
@@ -44,6 +45,7 @@ from tools.shelf.publish_pooled_forecast import (  # noqa: E402
     refuse_a_version_the_pool_was_not_built_with,
     refuse_unless_the_residual_says_fully,
     run_identity,
+    what_the_ensemble_declares,
 )
 
 FULLY = "=== RECONCILIATION RESIDUAL ===\n\n✅ FULLY RECONCILED. Every country's mass is on the grid.\n"
@@ -68,6 +70,27 @@ def _pool(tmp_path: Path, *, targets=TARGETS, rows=4, draws=3, name="predictions
             unit=np.arange(rows, dtype=np.int64),
         )
     return pool
+
+
+def _ensemble(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    name: str,
+    *,
+    meta: str,
+    hyperparameters: str = '{"expected_models": 1, "expected_samples_per_model": 3}',
+) -> None:
+    """A stand-in `ensembles/<name>/configs/` the tool reads instead of the repository's.
+
+    `meta` and `hyperparameters` are the dictionary literals the two files return, written out
+    as source, because the tool loads the files by path and calls their functions — the same
+    thing it does to the real ones.
+    """
+    configs = tmp_path / "ensembles" / name / "configs"
+    configs.mkdir(parents=True)
+    (configs / "config_meta.py").write_text(f"def get_meta_config():\n    return {meta}\n")
+    (configs / "config_hyperparameters.py").write_text(f"def get_hp_config():\n    return {hyperparameters}\n")
+    monkeypatch.setattr(tool, "ENSEMBLES", tmp_path / "ensembles")
 
 
 # --------------------------------------------------------------------------------------
@@ -213,6 +236,7 @@ def test_the_default_run_publishes_nothing_and_constructs_no_store(
     """
     pool = _pool(tmp_path)
     (tmp_path / "RECONCILIATION_RESIDUAL").write_text(FULLY)
+    _ensemble(tmp_path, monkeypatch, "chrome_box", meta='{"reconciliation": "pgm_cm"}')
 
     import views_pipeline_core.configs.prediction_store as ps
 
@@ -430,3 +454,157 @@ def test_all_nine_required_names_are_the_ones_the_store_asks_for() -> None:
         "APPWRITE_DATASTORE_API_KEY",
     )
     assert all(name.startswith("APPWRITE_") for name in REQUIRED)
+
+
+# --------------------------------------------------------------------------------------
+# Reconciled or not is read from the ensemble, never chosen here (views-models#816).
+#
+# `rusty_bucket`, the FAO ensemble, declares no reconciliation. Before #816 this tool passed
+# `reconciled=True` for every pool. The claim reaches a UN partner in every shard header, so
+# these tests look at the value handed to the publisher, not at what the tool prints.
+# --------------------------------------------------------------------------------------
+
+
+def test_the_two_published_ensembles_declare_what_this_tool_reads() -> None:
+    """Read from the repository's own files: the real subjects, not stand-ins.
+
+    If `rusty_bucket` ever declares a reconciliation, or `chrome_box` stops, the flag this tool
+    publishes changes with it. This pins what it is today, so that change is seen.
+    """
+    assert what_the_ensemble_declares("chrome_box") == ("pgm_cm", 1024)
+    assert what_the_ensemble_declares("rusty_bucket") == (None, 128)
+
+
+def _publish_with_a_recording_store(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, ensemble: str) -> list[dict]:
+    """Run `main(--publish)` to the end against a store that records what it is handed."""
+    import views_pipeline_core.configs.prediction_store as ps
+    import views_pipeline_core.managers.ensemble as ensemble_package
+    import views_pipeline_core.managers.ensemble.sampled_forecast_publisher as publisher
+    import views_pipeline_core.modules.datastore as datastore
+
+    class _Config:
+        def to_appwrite_config(self, path_manager):
+            return object()
+
+    calls: list[dict] = []
+
+    def record(store, frame, **keywords):
+        calls.append(keywords)
+        return {"recorded": keywords["internal_target"]}
+
+    monkeypatch.setattr(ps.PredictionStoreConfig, "from_environment", staticmethod(lambda: _Config()))
+    monkeypatch.setattr(ensemble_package, "EnsemblePathManager", lambda **keywords: object())
+    monkeypatch.setattr(datastore, "DatastoreModule", lambda **keywords: object())
+    monkeypatch.setattr(publisher, "publish_sampled_forecast", record)
+    for name in REQUIRED:
+        monkeypatch.setenv(name, "set-for-the-test")
+
+    pool = _pool(tmp_path)
+    assert main(["--pool", str(pool), "--ensemble", ensemble, "--publish", "--no-env-load"]) == 0
+    return calls
+
+
+def test_an_ensemble_that_declares_no_reconciliation_is_published_as_not_reconciled(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The FAO case. No residual file exists, and none is asked for."""
+    _ensemble(tmp_path, monkeypatch, "rusty_bucket", meta='{"reconciliation": None}')
+    calls = _publish_with_a_recording_store(tmp_path, monkeypatch, "rusty_bucket")
+    assert [call["internal_target"] for call in calls] == list(TARGETS)
+    assert [call["reconciled"] for call in calls] == [False, False, False]
+    assert {call["ensemble_name"] for call in calls} == {"rusty_bucket"}
+    assert {call["run_id"] for call in calls} == {"rusty_bucket_forecasting_20261102_120000"}
+
+
+def test_an_ensemble_that_declares_a_reconciliation_is_published_as_reconciled(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The CRAF'd case, unchanged: the residual says FULLY and the flag is True."""
+    _ensemble(tmp_path, monkeypatch, "chrome_box", meta='{"reconciliation": "pgm_cm"}')
+    (tmp_path / "RECONCILIATION_RESIDUAL").write_text(FULLY)
+    calls = _publish_with_a_recording_store(tmp_path, monkeypatch, "chrome_box")
+    assert [call["reconciled"] for call in calls] == [True, True, True]
+
+
+def test_an_ensemble_that_declares_a_reconciliation_cannot_skip_the_residual(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A stand-in that reconciles, and no residual file: the guard still fires through main()."""
+    _ensemble(tmp_path, monkeypatch, "some_reconciled", meta='{"reconciliation": "pgm_cm"}')
+    pool = _pool(tmp_path)
+    with pytest.raises(Refuse, match="Absence is not a pass"):
+        main(["--pool", str(pool), "--ensemble", "some_reconciled"])
+
+
+def test_the_dry_run_of_an_unreconciled_ensemble_says_what_it_would_claim(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _ensemble(tmp_path, monkeypatch, "rusty_bucket", meta='{"reconciliation": None}')
+    pool = _pool(tmp_path)
+    assert main(["--pool", str(pool), "--ensemble", "rusty_bucket"]) == 0
+    out = capsys.readouterr().out
+    assert "reconciled=False" in out
+    assert "rusty_bucket_forecasting_20261102_120000" in out
+    assert "DRY RUN" in out
+
+
+def test_a_meta_file_without_the_reconciliation_key_refuses(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Absent is not None. Reading it as None would publish a reconciling ensemble as
+    unreconciled and skip the residual guard."""
+    _ensemble(tmp_path, monkeypatch, "silent", meta='{"level": "pgm"}')
+    pool = _pool(tmp_path)
+    with pytest.raises(Refuse, match="no `reconciliation` key"):
+        main(["--pool", str(pool), "--ensemble", "silent"])
+
+
+@pytest.mark.parametrize("value", ["False", "''", "0", "['pgm_cm']"])
+def test_a_reconciliation_that_is_neither_a_name_nor_none_refuses(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, value: str
+) -> None:
+    """`False`, `''` and `0` are falsy; treating them as "none" would be a guess."""
+    _ensemble(tmp_path, monkeypatch, "odd", meta=f'{{"reconciliation": {value}}}')
+    pool = _pool(tmp_path)
+    with pytest.raises(Refuse, match="neither a method name nor None"):
+        main(["--pool", str(pool), "--ensemble", "odd"])
+
+
+def test_an_ensemble_this_repository_does_not_have_refuses(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _ensemble(tmp_path, monkeypatch, "rusty_bucket", meta='{"reconciliation": None}')
+    pool = _pool(tmp_path)
+    with pytest.raises(Refuse, match="does not exist"):
+        main(["--pool", str(pool), "--ensemble", "rusty_buckte"])
+
+
+def test_a_pool_with_another_draw_count_than_the_ensemble_declares_refuses(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """What ties a pool to the name it is published under, once no residual does.
+
+    The stand-in declares 2 x 3 = 6 draws; the pool holds 3, as a pool short of a member would.
+    """
+    _ensemble(
+        tmp_path, monkeypatch, "rusty_bucket", meta='{"reconciliation": None}',
+        hyperparameters='{"expected_models": 2, "expected_samples_per_model": 3}',
+    )
+    pool = _pool(tmp_path)
+    with pytest.raises(Refuse, match="holds 3 draws per row, but 'rusty_bucket' declares 6"):
+        main(["--pool", str(pool), "--ensemble", "rusty_bucket"])
+
+
+@pytest.mark.parametrize(
+    "hyperparameters",
+    ['{}', '{"expected_models": 8}', '{"expected_models": 8, "expected_samples_per_model": 0}',
+     '{"expected_models": True, "expected_samples_per_model": 16}',
+     '{"expected_models": "8", "expected_samples_per_model": 16}'],
+)
+def test_an_ensemble_that_does_not_declare_its_draw_count_refuses(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, hyperparameters: str
+) -> None:
+    _ensemble(tmp_path, monkeypatch, "vague", meta='{"reconciliation": None}', hyperparameters=hyperparameters)
+    pool = _pool(tmp_path)
+    with pytest.raises(Refuse, match="positive whole numbers"):
+        main(["--pool", str(pool), "--ensemble", "vague"])
