@@ -66,9 +66,12 @@ declares none is published with `reconciled=False` and no residual is looked for
 command-line switch for it, because a switch could put a claim on the shelf that the ensemble
 does not make.
 
-With the residual guard not applying to an unreconciled ensemble, what ties a pool to the name
-it is published under is the draw count: it must equal the ensemble's own
-`expected_models x expected_samples_per_model` (`config_hyperparameters.py`).
+The pool's draw count must equal the ensemble's own `expected_models x
+expected_samples_per_model` (`config_hyperparameters.py`). That refuses a pool short of a
+member, and a `chrome_box` pool (1,024 draws) offered as `rusty_bucket` (128). ⚠️ It does NOT
+tell apart two ensembles that declare the same count: `chrome_box` and `chrome_crate` both
+declare 1,024. Nothing inside a pool names its ensemble, so for such a pair the operator's
+`--ensemble` is taken as given, and the run_id printed by the dry run is the place to see it.
 """
 
 from __future__ import annotations
@@ -286,6 +289,12 @@ def refuse_a_partial_pool(pool: Path, targets: tuple[str, ...]) -> None:
 
 def _configuration(ensemble: str, file_name: str, function_name: str) -> dict:
     """One of the ensemble's own configuration dictionaries, loaded from its file by path."""
+    if not ensemble or Path(ensemble).name != ensemble or ensemble in (".", ".."):
+        raise Refuse(
+            f"--ensemble {ensemble!r} is not the name of a directory under ensembles/. It is "
+            f"stamped into the run_id and every shard, and its configuration is executed, so "
+            f"it must be a plain name, not a path."
+        )
     path = ENSEMBLES / ensemble / "configs" / file_name
     if not path.is_file():
         raise Refuse(
@@ -317,7 +326,7 @@ def what_the_ensemble_declares(ensemble: str) -> tuple[str | None, int]:
             f"None. Nothing was read as a default."
         )
     reconciliation = meta["reconciliation"]
-    if reconciliation is not None and not (isinstance(reconciliation, str) and reconciliation):
+    if reconciliation is not None and not (isinstance(reconciliation, str) and reconciliation.strip()):
         raise Refuse(
             f"ensembles/{ensemble}/configs/config_meta.py declares reconciliation="
             f"{reconciliation!r}, which is neither a method name nor None."
@@ -521,8 +530,8 @@ def main(argv: list[str] | None = None) -> int:
         raise Refuse(
             f"the pool holds {draws:,} draws per row, but {args.ensemble!r} declares "
             f"{declared_draws:,} (expected_models x expected_samples_per_model). This pool is "
-            f"not a complete forecast of that ensemble: it is short of a member, or it belongs "
-            f"to another ensemble. Nothing was sent."
+            f"not a complete forecast of that ensemble: it is short of a member, holds one "
+            f"twice, or belongs to another ensemble. Nothing was sent."
         )
     print(f"\n  all three agree at {draws:,} draws, which is what {args.ensemble} declares")
 
