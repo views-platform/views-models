@@ -479,8 +479,16 @@ def _publish_with_a_recording_store(tmp_path: Path, monkeypatch: pytest.MonkeyPa
     """Run `main(--publish)` to the end against a store that records what it is handed."""
     import views_pipeline_core.configs.prediction_store as ps
     import views_pipeline_core.managers.ensemble as ensemble_package
+    import types
+
     import views_pipeline_core.managers.ensemble.sampled_forecast_publisher as publisher
-    import views_pipeline_core.modules.datastore as datastore
+
+    # The real `views_pipeline_core.modules.datastore` imports the Appwrite client, an optional
+    # extra that CI does not install. `main` imports `DatastoreModule` from that module by
+    # name at the point of use, so a stand-in module is put in its place for the test.
+    datastore = types.ModuleType("views_pipeline_core.modules.datastore")
+    datastore.DatastoreModule = lambda **keywords: object()
+    monkeypatch.setitem(sys.modules, "views_pipeline_core.modules.datastore", datastore)
 
     class _Config:
         def to_appwrite_config(self, path_manager):
@@ -498,7 +506,6 @@ def _publish_with_a_recording_store(tmp_path: Path, monkeypatch: pytest.MonkeyPa
 
     monkeypatch.setattr(ps.PredictionStoreConfig, "from_environment", staticmethod(lambda: _Config()))
     monkeypatch.setattr(ensemble_package, "EnsemblePathManager", path_manager)
-    monkeypatch.setattr(datastore, "DatastoreModule", lambda **keywords: object())
     monkeypatch.setattr(publisher, "publish_sampled_forecast", record)
     for name in REQUIRED:
         monkeypatch.setenv(name, "set-for-the-test")
