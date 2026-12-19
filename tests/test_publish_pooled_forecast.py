@@ -675,6 +675,36 @@ def test_resuming_uploads_only_the_targets_named(tmp_path: Path, monkeypatch: py
     assert [upload["type"] for upload in store.uploads] == ["sampled_forecast_shard"] * 4 + ["sampled_forecast_manifest"]
 
 
+def test_an_error_while_writing_the_files_is_not_reported_as_a_refusal(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Only a file that must not be published is a refusal. Anything else is an error, as it is."""
+    import tools.shelf.compressed_shelf_files as compressed
+
+    _ensemble(tmp_path, monkeypatch, "plain_pool", meta='{"reconciliation": None}')
+    pool = _pool(tmp_path)
+
+    def broken(*arguments, **keywords):
+        raise RuntimeError("a programming error, not a refusal")
+
+    monkeypatch.setattr(compressed, "stage_target", broken)
+    with pytest.raises(RuntimeError, match="a programming error"):
+        main(["--pool", str(pool), "--ensemble", "plain_pool"])
+
+
+def test_the_level_given_reaches_the_files_and_the_store(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """`--level` is not `pgm` by another route: what is passed is what is written."""
+    from tools.shelf.compressed_shelf_files import read_back
+
+    _ensemble(tmp_path, monkeypatch, "plain_pool", meta='{"reconciliation": None}')
+    pool = _pool(tmp_path)
+    store, _ = _install_a_recording_store(monkeypatch)
+    assert main(["--pool", str(pool), "--ensemble", "plain_pool", "--publish", "--no-env-load", "--level", "cm"]) == 0
+    assert {upload["loa"] for upload in store.uploads} == {"cm"}
+    shards = [upload for upload in store.uploads if upload["type"] == "sampled_forecast_shard"]
+    assert {read_back(upload["bytes"])[3]["spatial_level"] for upload in shards} == {"cm"}
+
+
 def test_a_target_named_twice_is_refused(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     _ensemble(tmp_path, monkeypatch, "plain_pool", meta='{"reconciliation": None}')
     pool = _pool(tmp_path)

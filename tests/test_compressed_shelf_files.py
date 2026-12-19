@@ -255,14 +255,21 @@ def _a_row_short(file_bytes: bytes) -> bytes:
     return _rewritten(file_bytes, **{"y_pred.npy": _npy(values[:-1])})
 
 
+def _own_identifiers(file_bytes: bytes) -> tuple[np.ndarray, np.ndarray]:
+    with zipfile.ZipFile(io.BytesIO(_members(file_bytes)["identifiers.npz"])) as identifiers:
+        return np.load(io.BytesIO(identifiers.read("time.npy"))), np.load(io.BytesIO(identifiers.read("unit.npy")))
+
+
 def _cells_reversed(file_bytes: bytes) -> bytes:
-    units = np.arange(100, 100 + CELLS, dtype=np.int64)[::-1].copy()
-    return _rewritten(file_bytes, **{"identifiers.npz": _identifiers(np.full(CELLS, MONTHS[0], dtype=np.int64), units)})
+    """The file's own months, untouched, and its cells in another order than its values."""
+    time, unit = _own_identifiers(file_bytes)
+    return _rewritten(file_bytes, **{"identifiers.npz": _identifiers(time, unit[::-1].copy())})
 
 
 def _another_month(file_bytes: bytes) -> bytes:
-    units = np.arange(100, 100 + CELLS, dtype=np.int64)
-    return _rewritten(file_bytes, **{"identifiers.npz": _identifiers(np.full(CELLS, 999, dtype=np.int64), units)})
+    """The file's own cells, untouched, under a month that is not the frame's."""
+    time, unit = _own_identifiers(file_bytes)
+    return _rewritten(file_bytes, **{"identifiers.npz": _identifiers(time + 400, unit)})
 
 
 def _another_header(file_bytes: bytes) -> bytes:
@@ -317,6 +324,56 @@ def test_the_hash_and_the_checks_are_taken_from_the_file_that_is_uploaded(
 
     monkeypatch.setattr(Path, "write_bytes", write_something_else)
     with pytest.raises(NotPublishable, match="values read back differ"):
+        _stage(frame, tmp_path)
+
+
+def _stored_not_deflated(file_bytes: bytes) -> bytes:
+    """The same members in an uncompressed zip: other bytes, a larger file, the same content."""
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_STORED) as archive:
+        for name, data in _members(file_bytes).items():
+            archive.writestr(name, data)
+    return buffer.getvalue()
+
+
+def _write_the_monthly_files_stored(monkeypatch: pytest.MonkeyPatch) -> None:
+    """From here on, what lands on disk for a monthly file is NOT the bytes it was handed."""
+    real_write = Path.write_bytes
+
+    def write(self: Path, data: bytes) -> int:
+        return real_write(self, _stored_not_deflated(data) if self.name.endswith(".tap.zip") else data)
+
+    monkeypatch.setattr(Path, "write_bytes", write)
+
+
+def test_the_hash_and_the_size_recorded_are_the_file_on_disks(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The file on disk differs from the bytes in memory but holds the same content.
+
+    It reads back equal, so staging succeeds. The manifest's hash must then be the hash of the
+    file that will be uploaded, or the reader refuses every month of the run.
+    """
+    frame = _frame(tmp_path)
+    in_memory = {file.name: (file.sha256, file.size) for file in _stage(frame, tmp_path).files}
+    _write_the_monthly_files_stored(monkeypatch)
+    staged = _stage(frame, tmp_path)
+    for file in staged.files:
+        on_disk = file.path.read_bytes()
+        assert file.sha256 == hashlib.sha256(on_disk).hexdigest() != in_memory[file.name][0]
+        assert file.size == len(on_disk) > in_memory[file.name][1]
+    manifest = upload_target(_Store(), staged)
+    assert [entry["sha256"] for entry in manifest["shards"]] == [
+        hashlib.sha256(file.path.read_bytes()).hexdigest() for file in staged.files
+    ]
+
+
+def test_the_size_limit_is_applied_to_the_file_on_disk(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """In memory the file is below the limit; the file on disk is not. The file on disk is refused."""
+    frame = _frame(tmp_path)
+    deflated = _stage(frame, tmp_path).largest
+    monkeypatch.setattr(subject, "STORE_REFUSES_FROM_BYTES", deflated + 1)
+    assert _stage(frame, tmp_path).largest == deflated  # the control: as written, it fits
+    _write_the_monthly_files_stored(monkeypatch)
+    with pytest.raises(NotPublishable, match="The store refuses a file of"):
         _stage(frame, tmp_path)
 
 
