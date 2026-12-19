@@ -1,0 +1,248 @@
+"""The compressed monthly shelf files (views-models#822).
+
+The store that holds the shelf refuses a file of 5 MiB or more, so `tools/shelf/
+compressed_shelf_files.py` writes the library's monthly file deflated. These tests hold that:
+
+  * a file carries the library's three members byte for byte, and only the zip differs;
+  * a file reads back through the steps views-postprocessing's reader takes;
+  * the manifest declares the hash of the bytes uploaded, and is uploaded last;
+  * a file the store would refuse stops the run before anything is uploaded;
+  * nothing is uploaded past a refusal by the store, and no manifest follows it.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import io
+import json
+import sys
+import types
+import zipfile
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+REPO = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(REPO))
+
+pytest.importorskip("views_pipeline_core.managers.ensemble.sampled_forecast_publisher")
+
+import views_pipeline_core.managers.ensemble.sampled_forecast_publisher as library  # noqa: E402
+from views_pipeline_core.managers.prediction.prediction_frame_io import load_pf  # noqa: E402
+
+import tools.shelf.compressed_shelf_files as subject  # noqa: E402
+from tools.shelf.compressed_shelf_files import (  # noqa: E402
+    NotPublishable,
+    read_back,
+    stage_target,
+    upload_target,
+)
+
+MONTHS = (563, 564, 565)
+CELLS = 5
+DRAWS = 4
+RUN = "some_ensemble_forecasting_20261218_203926"
+WHEN = "2026-12-19T16:00:00+00:00"
+
+
+def _frame(tmp_path: Path, *, months=MONTHS, cells=CELLS, values: np.ndarray | None = None):
+    """A pooled frame as the pod writes it: months x cells rows, DRAWS columns, every value distinct."""
+    rows = len(months) * cells
+    directory = tmp_path / "pool" / "lr_sb_best"
+    directory.mkdir(parents=True)
+    if values is None:
+        values = np.arange(rows * DRAWS, dtype=np.float32).reshape(rows, DRAWS) / 7.0
+    np.save(directory / "y_pred.npy", values)
+    np.savez(
+        directory / "identifiers.npz",
+        time=np.repeat(np.asarray(months, dtype=np.int64), cells),
+        unit=np.tile(np.arange(100, 100 + cells, dtype=np.int64), len(months)),
+    )
+    return load_pf(directory, level="pgm", mmap=True)
+
+
+def _stage(frame, tmp_path: Path, **overrides):
+    directory = tmp_path / "staging"
+    directory.mkdir(exist_ok=True)
+    keywords = dict(
+        ensemble_name="some_ensemble", internal_target="lr_sb_best", run_id=RUN, level="pgm",
+        reconciled=False, generated_at=WHEN,
+    )
+    keywords.update(overrides)
+    return stage_target(frame, directory, **keywords)
+
+
+class _Store:
+    """Stands where `DatastoreModule` stands. `refuse_from` makes it refuse that upload onward."""
+
+    def __init__(self, refuse_from: int | None = None) -> None:
+        self.uploads: list[dict] = []
+        self.refuse_from = refuse_from
+
+    def upload_data(self, *, file, filename, loa, name, type, targets, category, description):
+        if self.refuse_from is not None and len(self.uploads) >= self.refuse_from:
+            return types.SimpleNamespace(success=False, error="refused by the test store", data=None)
+        self.uploads.append(
+            {"name": name, "filename": filename, "type": type, "targets": targets, "loa": loa,
+             "category": category, "bytes": Path(file).read_bytes()}
+        )
+        return types.SimpleNamespace(success=True, data={"file_id": f"id-{len(self.uploads)}"})
+
+
+def _library_publish(frame) -> list[dict]:
+    """What the library's own publisher uploads for the same frame and the same provenance."""
+    store = _Store()
+    library.publish_sampled_forecast(
+        store, frame, ensemble_name="some_ensemble", internal_target="lr_sb_best", run_id=RUN,
+        level="pgm", reconciled=False, generated_at=WHEN,
+    )
+    return store.uploads
+
+
+def _members(file_bytes: bytes) -> dict[str, bytes]:
+    with zipfile.ZipFile(io.BytesIO(file_bytes)) as archive:
+        return {name: archive.read(name) for name in archive.namelist()}
+
+
+def test_a_monthly_file_holds_the_librarys_members_byte_for_byte_and_is_deflated(tmp_path: Path) -> None:
+    """The claim the whole change rests on: same content as the library's file, another zip."""
+    frame = _frame(tmp_path)
+    staged = _stage(frame, tmp_path)
+    ours = {file.name: file.path.read_bytes() for file in staged.files}
+    theirs = {upload["name"]: upload["bytes"] for upload in _library_publish(frame)
+              if upload["type"] == library.SHARD_TYPE}
+
+    assert list(ours) == list(theirs)  # the same names in the same order
+    assert len(ours) == len(MONTHS)
+    for name in ours:
+        assert _members(ours[name]) == _members(theirs[name]), name
+        assert list(_members(ours[name])) == ["y_pred.npy", "identifiers.npz", "metadata.json"]
+        assert ours[name] != theirs[name]  # not the same bytes: the zip is compressed
+        with zipfile.ZipFile(io.BytesIO(ours[name])) as archive:
+            assert {info.compress_type for info in archive.infolist()} == {zipfile.ZIP_DEFLATED}
+        with zipfile.ZipFile(io.BytesIO(theirs[name])) as archive:
+            assert {info.compress_type for info in archive.infolist()} == {zipfile.ZIP_STORED}
+
+
+def test_a_monthly_file_reads_back_as_the_frames_month(tmp_path: Path) -> None:
+    frame = _frame(tmp_path)
+    staged = _stage(frame, tmp_path)
+    all_values = np.asarray(frame.values)
+    for index, file in enumerate(staged.files):
+        values, time, unit, header = read_back(file.path.read_bytes())
+        rows = slice(index * CELLS, (index + 1) * CELLS)
+        assert values.dtype == np.float32
+        assert np.array_equal(values, all_values[rows])
+        assert time.tolist() == [MONTHS[index]] * CELLS
+        assert unit.tolist() == list(range(100, 100 + CELLS))
+        assert header["time_id"] == MONTHS[index] == file.time_id
+        assert header["target"] == "lr_ged_sb"
+        assert header["sample_count"] == DRAWS
+        assert header["sharding"] == {"scheme": "per_month", "index": index, "count": len(MONTHS)}
+        assert header["provenance"]["ensemble"] == "some_ensemble"
+        assert header["provenance"]["reconciled"] is False
+
+
+def test_the_reconciled_claim_reaches_the_header(tmp_path: Path) -> None:
+    staged = _stage(_frame(tmp_path), tmp_path, reconciled=True)
+    assert all(read_back(f.path.read_bytes())[3]["provenance"]["reconciled"] is True for f in staged.files)
+
+
+def test_the_manifest_is_last_and_declares_the_hash_of_the_bytes_uploaded(tmp_path: Path) -> None:
+    frame = _frame(tmp_path)
+    staged = _stage(frame, tmp_path)
+    store = _Store()
+    manifest = upload_target(store, staged)
+
+    assert [upload["type"] for upload in store.uploads] == [library.SHARD_TYPE] * 3 + [library.MANIFEST_TYPE]
+    last = store.uploads[-1]
+    assert last["name"] == f"{RUN}__lr_ged_sb__manifest.json"
+    assert json.loads(last["bytes"]) == manifest
+    for upload, entry in zip(store.uploads[:-1], manifest["shards"]):
+        assert entry["name"] == upload["name"] == upload["filename"]
+        assert entry["sha256"] == hashlib.sha256(upload["bytes"]).hexdigest()
+    assert [entry["time_id"] for entry in manifest["shards"]] == list(MONTHS)
+    assert {(u["loa"], u["category"], tuple(u["targets"])) for u in store.uploads} == {("pgm", "forecast", ("lr_ged_sb",))}
+
+
+def test_the_manifest_equals_the_librarys_except_for_the_hashes(tmp_path: Path) -> None:
+    """Every field a reader uses to find and count the run is what the library would write."""
+    frame = _frame(tmp_path)
+    ours = upload_target(_Store(), _stage(frame, tmp_path))
+    theirs = json.loads(_library_publish(frame)[-1]["bytes"])
+
+    def without_hashes(manifest: dict) -> dict:
+        return {**manifest, "shards": [{k: v for k, v in s.items() if k != "sha256"} for s in manifest["shards"]]}
+
+    assert list(ours) == list(theirs)  # the same keys in the same order
+    assert without_hashes(ours) == without_hashes(theirs)
+    assert [s["sha256"] for s in ours["shards"]] != [s["sha256"] for s in theirs["shards"]]
+
+
+def test_a_file_the_store_would_refuse_stops_the_run_before_any_upload(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The limit is lowered for the test; the values are random, so they do not compress."""
+    values = np.random.default_rng(0).random((len(MONTHS) * CELLS, DRAWS), dtype=np.float32)
+    frame = _frame(tmp_path, values=values)
+    monkeypatch.setattr(subject, "STORE_REFUSES_FROM_BYTES", 200)
+    with pytest.raises(NotPublishable, match="The store refuses a file of 200 bytes or more"):
+        _stage(frame, tmp_path)
+
+
+def test_the_limit_is_the_one_measured_on_the_shelf() -> None:
+    """5,242,879 bytes were accepted and 5,242,880 refused (2026-12-19)."""
+    assert subject.STORE_REFUSES_FROM_BYTES == 5_242_880
+
+
+def test_a_file_exactly_at_the_limit_is_refused_and_one_byte_below_is_not(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    frame = _frame(tmp_path)
+    size = _stage(frame, tmp_path).largest
+    monkeypatch.setattr(subject, "STORE_REFUSES_FROM_BYTES", size)
+    with pytest.raises(NotPublishable):
+        _stage(frame, tmp_path)
+    monkeypatch.setattr(subject, "STORE_REFUSES_FROM_BYTES", size + 1)
+    assert _stage(frame, tmp_path).largest == size
+
+
+def test_a_file_that_does_not_read_back_equal_is_not_staged(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """If the writer ever put other values in the file, staging refuses it."""
+    frame = _frame(tmp_path)
+    real = subject.monthly_file_bytes
+
+    def one_value_off(values_npy: bytes, time, unit, header: bytes) -> bytes:
+        values = np.load(io.BytesIO(values_npy))
+        values[0, 0] += 1.0
+        buffer = io.BytesIO()
+        np.save(buffer, values)
+        return real(buffer.getvalue(), time, unit, header)
+
+    monkeypatch.setattr(subject, "monthly_file_bytes", one_value_off)
+    with pytest.raises(NotPublishable, match="values read back differ"):
+        _stage(frame, tmp_path)
+
+
+def test_months_with_differing_cell_counts_are_refused(tmp_path: Path) -> None:
+    directory = tmp_path / "pool" / "lr_sb_best"
+    directory.mkdir(parents=True)
+    np.save(directory / "y_pred.npy", np.zeros((5, DRAWS), dtype=np.float32))
+    np.savez(directory / "identifiers.npz", time=np.array([563, 563, 563, 564, 564], dtype=np.int64),
+             unit=np.array([1, 2, 3, 1, 2], dtype=np.int64))
+    with pytest.raises(NotPublishable, match="differing cell counts"):
+        _stage(load_pf(directory, level="pgm", mmap=True), tmp_path)
+
+
+def test_a_refusal_by_the_store_stops_the_uploads_and_withholds_the_manifest(tmp_path: Path) -> None:
+    staged = _stage(_frame(tmp_path), tmp_path)
+    store = _Store(refuse_from=1)
+    with pytest.raises(RuntimeError, match="The manifest is withheld"):
+        upload_target(store, staged)
+    assert [upload["type"] for upload in store.uploads] == [library.SHARD_TYPE]
+
+
+def test_an_internal_target_with_no_wire_name_is_refused(tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match="No wire-name mapping"):
+        _stage(_frame(tmp_path), tmp_path, internal_target="by_sb_best")

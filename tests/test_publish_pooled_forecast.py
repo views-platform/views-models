@@ -475,38 +475,55 @@ def test_the_two_published_ensembles_declare_what_this_tool_reads() -> None:
     assert what_the_ensemble_declares("rusty_bucket") == (None, 128)
 
 
+class _RecordingStore:
+    """Stands where `DatastoreModule` stands: it keeps what `upload_data` is handed."""
+
+    def __init__(self) -> None:
+        self.uploads: list[dict] = []
+
+    def upload_data(self, *, file, filename, loa, name, type, targets, category, description):
+        import types
+
+        self.uploads.append(
+            {"name": name, "type": type, "targets": targets, "loa": loa, "category": category,
+             "bytes": Path(file).read_bytes()}
+        )
+        return types.SimpleNamespace(success=True, data={"file_id": f"id-{len(self.uploads)}"})
+
+
 def _publish_with_a_recording_store(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, ensemble: str) -> list[dict]:
-    """Run `main(--publish)` to the end against a store that records what it is handed."""
-    import views_pipeline_core.configs.prediction_store as ps
-    import views_pipeline_core.managers.ensemble as ensemble_package
+    """Run `main(--publish)` to the end against a store that records what it is handed.
+
+    Returns one record per target, read from the FIRST monthly file uploaded for it: what the
+    file itself claims (its header) and the first value it carries.
+    """
     import types
 
-    import views_pipeline_core.managers.ensemble.sampled_forecast_publisher as publisher
+    import views_pipeline_core.configs.prediction_store as ps
+    import views_pipeline_core.managers.ensemble as ensemble_package
+
+    from tools.shelf.compressed_shelf_files import read_back
 
     # The real `views_pipeline_core.modules.datastore` imports the Appwrite client, an optional
     # extra that CI does not install. `main` imports `DatastoreModule` from that module by
     # name at the point of use, so a stand-in module is put in its place for the test.
+    store = _RecordingStore()
     datastore = types.ModuleType("views_pipeline_core.modules.datastore")
-    datastore.DatastoreModule = lambda **keywords: object()
+    datastore.DatastoreModule = lambda **keywords: store
     monkeypatch.setitem(sys.modules, "views_pipeline_core.modules.datastore", datastore)
 
     class _Config:
         def to_appwrite_config(self, path_manager):
             return object()
 
-    calls: list[dict] = []
-
-    def record(store, frame, **keywords):
-        calls.append({**keywords, "first_value": float(frame.values[0, 0]), "store": store})
-        return {"recorded": keywords["internal_target"]}
+    path_managers: list[dict] = []
 
     def path_manager(**keywords):
-        calls.append({"path_manager": keywords})
+        path_managers.append(keywords)
         return object()
 
     monkeypatch.setattr(ps.PredictionStoreConfig, "from_environment", staticmethod(lambda: _Config()))
     monkeypatch.setattr(ensemble_package, "EnsemblePathManager", path_manager)
-    monkeypatch.setattr(publisher, "publish_sampled_forecast", record)
     for name in REQUIRED:
         monkeypatch.setenv(name, "set-for-the-test")
 
@@ -518,9 +535,30 @@ def _publish_with_a_recording_store(tmp_path: Path, monkeypatch: pytest.MonkeyPa
         values[0, 0] = 100.0 + position
         np.save(pool / target / "y_pred.npy", values)
     assert main(["--pool", str(pool), "--ensemble", ensemble, "--publish", "--no-env-load"]) == 0
-    assert calls[0] == {"path_manager": {"ensemble_name_or_path": ensemble, "validate": False}}
-    assert [call["first_value"] for call in calls[1:]] == [100.0, 101.0, 102.0]
-    return calls[1:]
+    assert path_managers == [{"ensemble_name_or_path": ensemble, "validate": False}]
+
+    # 4 monthly files then 1 manifest per target, in TARGETS order: the manifest is last.
+    kinds = [upload["type"] for upload in store.uploads]
+    assert kinds == (["sampled_forecast_shard"] * 4 + ["sampled_forecast_manifest"]) * 3
+    records = []
+    for position, target in enumerate(TARGETS):
+        first = store.uploads[position * 5]
+        values, _time, _unit, header = read_back(first["bytes"])
+        records.append(
+            {
+                "internal_target": target,
+                "wire_target": header["target"],
+                "document_targets": first["targets"],
+                "reconciled": header["provenance"]["reconciled"],
+                "ensemble_name": header["provenance"]["ensemble"],
+                "run_id": header["run_id"],
+                "first_value": float(values[0, 0]),
+            }
+        )
+    assert [record["first_value"] for record in records] == [100.0, 101.0, 102.0]
+    assert [record["wire_target"] for record in records] == ["lr_ged_sb", "lr_ged_ns", "lr_ged_os"]
+    assert [record["document_targets"] for record in records] == [["lr_ged_sb"], ["lr_ged_ns"], ["lr_ged_os"]]
+    return records
 
 
 def test_an_ensemble_that_declares_no_reconciliation_is_published_as_not_reconciled(
