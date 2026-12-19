@@ -1,12 +1,13 @@
 # Technical Risk Register — views-models
 
 **Governing ADR:** [ADR-010](../docs/ADRs/010_technical_risk_register.md)  
-**Total entries:** 211 (202 concerns + 9 disagreements)  
-**Concerns:** Open 102 | Mitigated 38 | Resolved 51 | Accepted 5 | Partially Resolved 1 | Subsumed 1 | Merged 4  
-**Concerns by tier:** T1 7 | T2 81 | T3 83 | T4 27 (4 merge stubs carry no tier — C-22, C-67, C-87, C-93)  
+**Total entries:** 213 (204 concerns + 9 disagreements)  
+**Concerns:** Open 104 | Mitigated 38 | Resolved 51 | Accepted 5 | Partially Resolved 1 | Subsumed 1 | Merged 4  
+**Concerns by tier:** T1 7 | T2 82 | T3 84 | T4 27 (4 merge stubs carry no tier — C-22, C-67, C-87, C-93)  
 **Disagreements:** Open 7 | Resolved 1 | Subsumed 1  
-**ID note:** IDs run C-01–C-204 with **C-132 and C-200 never assigned** — 202 concerns, highest ID 204. Nothing references C-132. **C-200 was deliberately skipped**: this register already cites `C-200a` and `C-200b`, which are entries in **views-pipeline-core's** register, and a local C-200 beside them would read as related. Both gaps are recorded so no future reader searches for a deleted entry.  
-**Last updated:** 2026-12-15 — **one new entry (C-204)**, from moving every HydraNet model from region `land` to `land_gaul`.  
+**ID note:** IDs run C-01–C-206 with **C-132 and C-200 never assigned** — 204 concerns, highest ID 206. Nothing references C-132. **C-200 was deliberately skipped**: this register already cites `C-200a` and `C-200b`, which are entries in **views-pipeline-core's** register, and a local C-200 beside them would read as related. Both gaps are recorded so no future reader searches for a deleted entry.  
+**Last updated:** 2026-12-19 — **two new entries (C-205, C-206)**, from the FAO forecast being refused by the shelf's store and from deleting three test runs from it (#822, PR #823).  
+**Previously updated:** 2026-12-15 — **one new entry (C-204)**, from moving every HydraNet model from region `land` to `land_gaul`.  
 **Previously updated:** 2026-12-14 — **one new entry (C-203)**, from the fix that takes the forecasting month from the data store instead of the calendar (#802, PR #809).  
 **Previously updated:** 2026-11-04 — **six new entries (C-195–C-199, C-201) and C-157 gained a seventh instance**, from the session that renamed the EXP arms, flipped all 27 HydraNets to `UpsampleConv2` and merged nine PRs. Three are about the same root: `git add -A` in a checkout holding pod deliveries (**C-195**, 1.26 GB staged), the ghost directories its recovery pathspec left behind (**C-196**), and the fact that the only instrument which saw them runs on push rather than on a pull request. **C-197** and **C-198** are the two merge-time gates nobody enforces: a catalog push with no fetch, and `development` having no branch protection at all. **C-199** is a config naming a library capability its own pin does not guarantee. **C-201** is an instrument defect — `gh pr view --json files` truncates at 100 and two readers reached the same wrong conclusion from it. ⚠️ C-200 deliberately unassigned; see the ID note.  
 **Previously updated:** 2026-11-03 — **no new entries; two existing ones corrected after PRs #697 and #699 merged to `development`.** **C-172** had said of the collapse scale floor *"The guard is right and should not change"*; #697 changed it, because 12.0 sat **above** `log1p(2482) = 7.817` and the whole band `[7.82, 12.0)` refused frames the hypothesis cannot explain. The entry now separates the mechanism (right) from the constant (wrong) and **stays Open at Tier 3** — the rehearsal's 4.688 is still refused, so #697 does not resolve it. **C-157** gained **instance (6)**, a third shape: a key that is *read* and whose *value* names a column the producer does not emit. Its instance count had also gone stale at *"Four"* while listing five, and is now six. Totals are unchanged because both were updates, not registrations.  
@@ -61,6 +62,8 @@ Coverage is **Open and Mitigated** concerns — a Mitigated entry still carries 
 | **bump partition boundaries** | C-01, C-96 |
 | **start a forecasting run that will be delivered, or rebuild the data store with a new UCDP month** | C-203 |
 | **compare, pool or slice HydraNet forecasts made on both sides of 2026-12-15** | C-204 |
+| **upload any file to the Appwrite store that is not written by `tools/shelf/publish_pooled_forecast.py`**; a forecast with more draws or cells than today's | C-205 |
+| **delete a run from the shelf** | C-206 |
 | **re-run an ensemble (`--saved`, `-t`, or after a partial constituent run)** | C-85, C-84, C-45 |
 | **edit a config and verify it through a loader** | C-156, C-157 |
 | **assemble a variance cell or a set of seed replicates** | C-167, C-166 |
@@ -2700,6 +2703,28 @@ Cluster G was referenced once, at C-142 ("it is also cluster-G shaped"), and def
 | **Status** | Open |
 | **Location** | `REGION` in the 37 HydraNet `models/*/configs/config_queryset.py`; the gate in `tools/podrun/pod_run_model.sh` (check_config); `EXPECTED_ROWS` in `tools/podrun/slice_gate_posterior.py`; artefacts under `models/*/artifacts/` and `models/*/data/generated/` from before the change |
 | **Notes** | On 2026-12-15 every HydraNet model moved from `land` (64,818 cells) to `land_gaul` (64,742), together, because views-hydranet's ADR-077 requires one region for the fleet. **The model's inputs did not change**: the 76 cells dropped hold no UCDP deaths or events in 1990-01..2026-10 (measured on store build v1.23.0), and the views-hydranet session found the model tensor byte-identical with and without them on three 12-month slices (its check, on 0.1.19). **What changed is the rows each forecast file holds**, and a forecast file does not say which region produced it except through its row count and, for runs through the pod runner, the `region:` line of PROVENANCE. **What is loud:** the pod runner refuses any region but `land_gaul` (a test now pins that it refuses `land`); the slicer refuses a row count other than 64,742 unless `--expected-rows 64818` is passed; ensemble pooling raises on a row-count mismatch between members (#160). **What is not known:** whether every experiment readout that compares two runs refuses when their cell sets differ, or computes on the 64,742 cells they share and reports nothing. The 76 cells are zero in both observed and, to the extent the models forecast zero there, predicted values, so the numeric effect on a score averaged over cells is at most the 0.12% change in the denominator; that bound is an estimate, not a measurement. **Not done:** no artefact from before the change was relabelled or re-sliced, and scores published before the change were not recomputed on the smaller set. |
+
+### C-205 — The store that holds the shelf refuses a file of 5 MiB or more, and only one of the three writers knows it
+
+| Field | Value |
+|---|---|
+| **Tier** | 2 |
+| **Trigger** | Running an ensemble with `-p` (views-pipeline-core's own publisher); running a delivery step that uploads a history file (`un_fao`, `un_crafd`); publishing a forecast whose compressed monthly file reaches 5 MiB (more draws, more cells, or values that compress worse); or Appwrite changing the limit again. |
+| **Source** | The publish of `rusty_bucket_forecasting_20261218_203926` on 2026-12-19, refused four times at its first file (#822, PR #823) |
+| **Status** | Open (mitigated for `tools/shelf/publish_pooled_forecast.py` only) |
+| **Location** | `STORE_REFUSES_FROM_BYTES` in `tools/shelf/compressed_shelf_files.py`; `publish_sampled_forecast` in views-pipeline-core (views-pipeline-core#656); the history upload in views-postprocessing (`unfao/managers/unfao.py`) |
+| **Notes** | **Measured 2026-12-19** with throwaway files on the "Production Forecasts" bucket: 5,242,879 bytes accepted, 5,242,880 refused (`AppwriteException` 400, `limit_file_size_exceeded`, "above the limit allowed for your plan"). The bucket's own `maximumFileSize` is still 5 GB, 34 MB files were accepted on 2026-11-25 and 266 MB files on 2026-12-01, so **the limit arrived without any change on our side and is visible only by trying an upload.** The organisation is on Appwrite's free plan and that is not changing (Simon, 2026-12-19). **What is fixed:** the views-models publish tool writes each monthly file deflated (0.22 MB at most for 64,742 cells x 128 draws; was 33 MB) and refuses, before the first upload, a file that is not below the limit. **What is not:** (1) views-pipeline-core's publisher still writes uncompressed files, so `-p` on an ensemble is refused at the first file; (2) the delivery step's history file was 173,099,706 bytes on 2026-11-25 and is refused as it is — that belongs to views-postprocessing and views-faoapi; (3) the limit is a constant measured once: if Appwrite lowers it, the tool's own check passes and the upload fails part-way, leaving a target without its manifest (invisible to readers, safe, but the run must be resumed); (4) CRAF'd-sized files (1,024 draws) were not measured. The module is to be deleted when views-pipeline-core#656 is done. Moving the shelf off Appwrite was named a priority by Simon on 2026-12-19 and is not yet an issue. |
+
+### C-206 — Deleting a file from the shelf through views-pipeline-core leaves its catalogue entry behind
+
+| Field | Value |
+|---|---|
+| **Tier** | 3 |
+| **Trigger** | Deleting a run, or any file, from the shelf with `DatastoreModule.delete_prediction` / `delete_file`. |
+| **Source** | Deleting the three `chrome_box` test runs from the shelf on 2026-12-19 (Simon's instruction) |
+| **Status** | Open |
+| **Location** | views-pipeline-core `modules/appwrite/file.py` (`delete_file`: "Does not delete associated metadata documents"); the one-off script and its inventory in `reports/2026-12-16_fao_run/_publish/` |
+| **Notes** | The shelf is two things: files in a storage bucket and one catalogue entry per file in a database collection. **Readers find the newest run through the catalogue.** views-pipeline-core's delete removes the file and leaves the entry, so a run deleted that way still looks like the newest run and every reader then fails on a file that is gone. The deletion on 2026-12-19 therefore did not use it: a one-off script listed both sides (337 files, 337 entries, 87.32 GB), deleted the entries first (manifests first, so the runs disappeared before their files did) and then the files, and checked that every other run's counts were unchanged. Nothing in views-models offers that as a tool; the next deletion will be written by hand again, or done with the library call. Not filed in views-pipeline-core yet. |
 
 ### D-01 — Intentional config duplication vs. DRY principle
 
