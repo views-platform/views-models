@@ -19,6 +19,11 @@ members by name (`contract/track_a_source.py`, `read_shard`); `zipfile` decompre
 `read_back` below takes the same steps, and every file is read back and compared with the frame
 it came from BEFORE anything is uploaded.
 
+NOT BYTE-REPRODUCIBLE ACROSS MACHINES. The library's uncompressed zip is the same bytes
+wherever it is written. A deflated zip depends on the zlib that wrote it, so the same forecast
+staged on two machines can give two different files with two different hashes. Nothing depends
+on that here: the manifest declares the hash of the file that was uploaded.
+
 TWO STEPS, so that a file the store would refuse stops the run before the first upload:
 `stage_target` writes all of a target's files to a local directory and checks each; `upload_target`
 sends them and then the manifest.
@@ -198,17 +203,20 @@ def stage_target(
         for leftover in staging.iterdir():
             leftover.unlink()
         staging.rmdir()
-        if len(file_bytes) >= STORE_REFUSES_FROM_BYTES:
-            raise NotPublishable(
-                f"{name} is {len(file_bytes):,} bytes compressed. The store refuses a file of "
-                f"{STORE_REFUSES_FROM_BYTES:,} bytes or more (views-models#822), so nothing of "
-                f"this run was uploaded."
-            )
-        _refuse_unless_it_reads_back(file_bytes, month_frame, header, name)
+        # Everything below is checked on the bytes read from the file that will be uploaded,
+        # not on the bytes in memory: the hash in the manifest must be the uploaded file's.
         path = directory / name
         path.write_bytes(file_bytes)
+        staged_bytes = path.read_bytes()
+        if len(staged_bytes) >= STORE_REFUSES_FROM_BYTES:
+            raise NotPublishable(
+                f"{name} is {len(staged_bytes):,} bytes compressed. The store refuses a file of "
+                f"{STORE_REFUSES_FROM_BYTES:,} bytes or more (views-models#822), so it was not "
+                f"uploaded."
+            )
+        _refuse_unless_it_reads_back(staged_bytes, month_frame, header, name)
         files.append(
-            StagedFile(name, path, hashlib.sha256(file_bytes).hexdigest(), len(file_bytes), month)
+            StagedFile(name, path, hashlib.sha256(staged_bytes).hexdigest(), len(staged_bytes), month)
         )
 
     return StagedTarget(

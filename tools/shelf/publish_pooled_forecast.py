@@ -463,6 +463,8 @@ def main(argv: list[str] | None = None) -> int:
         unknown = [t for t in selected if t not in TARGETS]
         if unknown:
             raise Refuse(f"unknown target(s) {unknown}; known: {list(TARGETS)}")
+        if len(set(selected)) != len(selected):
+            raise Refuse(f"--targets names a target twice: {list(selected)}. Nothing was sent.")
 
     pool = args.pool.resolve()
     if not pool.is_dir():
@@ -559,15 +561,22 @@ def main(argv: list[str] | None = None) -> int:
         for target in selected:
             directory = Path(staging) / target
             directory.mkdir()
-            staged[target] = compressed_shelf_files.stage_target(
-                frames[target],
-                directory,
-                ensemble_name=args.ensemble,
-                internal_target=target,
-                run_id=run_id,
-                level=args.level,
-                reconciled=reconciled,
-            )
+            try:
+                staged[target] = compressed_shelf_files.stage_target(
+                    frames[target],
+                    directory,
+                    ensemble_name=args.ensemble,
+                    internal_target=target,
+                    run_id=run_id,
+                    level=args.level,
+                    reconciled=reconciled,
+                )
+            except compressed_shelf_files.NotPublishable as not_publishable:
+                # Every selected target is staged before the first upload, so this is true
+                # of the whole invocation, which `stage_target` cannot know.
+                raise Refuse(
+                    f"{target}: {not_publishable} This run of the tool uploaded nothing."
+                ) from not_publishable
             print(f"  {target:12s} {len(staged[target].files)} monthly files written compressed and "
                   f"read back; largest {staged[target].largest:,} bytes "
                   f"(the store refuses {compressed_shelf_files.STORE_REFUSES_FROM_BYTES:,} or more)")

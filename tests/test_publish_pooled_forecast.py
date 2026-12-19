@@ -476,14 +476,23 @@ def test_the_two_published_ensembles_declare_what_this_tool_reads() -> None:
 
 
 class _RecordingStore:
-    """Stands where `DatastoreModule` stands: it keeps what `upload_data` is handed."""
+    """Stands where `DatastoreModule` stands: it keeps what `upload_data` is handed.
 
-    def __init__(self) -> None:
+    `refuse` names the upload attempts (counted from 0) that it refuses.
+    """
+
+    def __init__(self, refuse: tuple[int, ...] = ()) -> None:
         self.uploads: list[dict] = []
+        self.attempts = 0
+        self.refuse = refuse
+        self.constructed_with: list[dict] = []
 
     def upload_data(self, *, file, filename, loa, name, type, targets, category, description):
         import types
 
+        attempt, self.attempts = self.attempts, self.attempts + 1
+        if attempt in self.refuse:
+            return types.SimpleNamespace(success=False, error="refused by the test store", data=None)
         self.uploads.append(
             {"name": name, "type": type, "targets": targets, "loa": loa, "category": category,
              "bytes": Path(file).read_bytes()}
@@ -491,30 +500,34 @@ class _RecordingStore:
         return types.SimpleNamespace(success=True, data={"file_id": f"id-{len(self.uploads)}"})
 
 
-def _publish_with_a_recording_store(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, ensemble: str) -> list[dict]:
-    """Run `main(--publish)` to the end against a store that records what it is handed.
+APPWRITE_CONFIG = object()  # what the stand-in configuration hands the store
 
-    Returns one record per target, read from the FIRST monthly file uploaded for it: what the
-    file itself claims (its header) and the first value it carries.
-    """
+
+def _install_a_recording_store(
+    monkeypatch: pytest.MonkeyPatch, refuse: tuple[int, ...] = ()
+) -> tuple[_RecordingStore, list[dict]]:
+    """Put a recording store where `main(--publish)` builds its `DatastoreModule`."""
     import types
 
     import views_pipeline_core.configs.prediction_store as ps
     import views_pipeline_core.managers.ensemble as ensemble_package
 
-    from tools.shelf.compressed_shelf_files import read_back
-
     # The real `views_pipeline_core.modules.datastore` imports the Appwrite client, an optional
     # extra that CI does not install. `main` imports `DatastoreModule` from that module by
     # name at the point of use, so a stand-in module is put in its place for the test.
-    store = _RecordingStore()
+    store = _RecordingStore(refuse)
+
+    def construct(**keywords):
+        store.constructed_with.append(keywords)
+        return store
+
     datastore = types.ModuleType("views_pipeline_core.modules.datastore")
-    datastore.DatastoreModule = lambda **keywords: store
+    datastore.DatastoreModule = construct
     monkeypatch.setitem(sys.modules, "views_pipeline_core.modules.datastore", datastore)
 
     class _Config:
         def to_appwrite_config(self, path_manager):
-            return object()
+            return APPWRITE_CONFIG
 
     path_managers: list[dict] = []
 
@@ -526,6 +539,18 @@ def _publish_with_a_recording_store(tmp_path: Path, monkeypatch: pytest.MonkeyPa
     monkeypatch.setattr(ensemble_package, "EnsemblePathManager", path_manager)
     for name in REQUIRED:
         monkeypatch.setenv(name, "set-for-the-test")
+    return store, path_managers
+
+
+def _publish_with_a_recording_store(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, ensemble: str) -> list[dict]:
+    """Run `main(--publish)` to the end against a store that records what it is handed.
+
+    Returns one record per target, read from the FIRST monthly file uploaded for it: what the
+    file itself claims (its header) and the first value it carries.
+    """
+    from tools.shelf.compressed_shelf_files import read_back
+
+    store, path_managers = _install_a_recording_store(monkeypatch)
 
     pool = _pool(tmp_path)
     # Each target's array starts with its own position, so a frame published under another
@@ -536,6 +561,8 @@ def _publish_with_a_recording_store(tmp_path: Path, monkeypatch: pytest.MonkeyPa
         np.save(pool / target / "y_pred.npy", values)
     assert main(["--pool", str(pool), "--ensemble", ensemble, "--publish", "--no-env-load"]) == 0
     assert path_managers == [{"ensemble_name_or_path": ensemble, "validate": False}]
+    assert store.constructed_with == [{"appwrite_file_manager_config": APPWRITE_CONFIG}]
+    assert {upload["loa"] for upload in store.uploads} == {"pgm"}
 
     # 4 monthly files then 1 manifest per target, in TARGETS order: the manifest is last.
     kinds = [upload["type"] for upload in store.uploads]
@@ -552,13 +579,107 @@ def _publish_with_a_recording_store(tmp_path: Path, monkeypatch: pytest.MonkeyPa
                 "reconciled": header["provenance"]["reconciled"],
                 "ensemble_name": header["provenance"]["ensemble"],
                 "run_id": header["run_id"],
+                "spatial_level": header["spatial_level"],
                 "first_value": float(values[0, 0]),
             }
         )
     assert [record["first_value"] for record in records] == [100.0, 101.0, 102.0]
+    assert {record["spatial_level"] for record in records} == {"pgm"}
     assert [record["wire_target"] for record in records] == ["lr_ged_sb", "lr_ged_ns", "lr_ged_os"]
     assert [record["document_targets"] for record in records] == [["lr_ged_sb"], ["lr_ged_ns"], ["lr_ged_os"]]
     return records
+
+
+def _pool_whose_last_target_does_not_compress(tmp_path: Path) -> Path:
+    """Two targets of zeros and one of random values, 1,000 draws: the third's files are larger."""
+    pool = _pool(tmp_path, draws=1000)
+    for target in TARGETS[:2]:
+        np.save(pool / target / "y_pred.npy", np.zeros((4, 1000), dtype=np.float32))
+    np.save(pool / TARGETS[2] / "y_pred.npy", np.random.default_rng(0).random((4, 1000), dtype=np.float32))
+    return pool
+
+
+THOUSAND_DRAWS = '{"expected_models": 1, "expected_samples_per_model": 1000}'
+
+
+def test_a_file_too_large_in_the_last_target_stops_the_publish_before_the_first_upload(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """⛔ All targets are written and checked before any is uploaded.
+
+    The first two targets fit and the third does not. If a target were uploaded as soon as it
+    was written, the first two would be on the shelf, committed by their manifests, when the
+    third refused: a run that can never be completed. The store must have received nothing.
+    """
+    import tools.shelf.compressed_shelf_files as compressed
+
+    _ensemble(tmp_path, monkeypatch, "plain_pool", meta='{"reconciliation": None}', hyperparameters=THOUSAND_DRAWS)
+    pool = _pool_whose_last_target_does_not_compress(tmp_path)
+    store, _ = _install_a_recording_store(monkeypatch)
+    monkeypatch.setattr(compressed, "STORE_REFUSES_FROM_BYTES", 2500)
+
+    with pytest.raises(Refuse, match="lr_os_best.*The store refuses a file of 2,500 bytes or more.*uploaded nothing"):
+        main(["--pool", str(pool), "--ensemble", "plain_pool", "--publish", "--no-env-load"])
+    assert store.uploads == [] and store.attempts == 0
+    assert store.constructed_with == []  # refused before the store was built or a credential read
+
+    # The control: with the limit out of the way the same pool publishes all three, so the
+    # refusal above came from the third target's size and from nothing else.
+    monkeypatch.setattr(compressed, "STORE_REFUSES_FROM_BYTES", 5 * 1024 * 1024)
+    assert main(["--pool", str(pool), "--ensemble", "plain_pool", "--publish", "--no-env-load"]) == 0
+    assert len(store.uploads) == 15
+    sizes = {target: max(len(u["bytes"]) for u in store.uploads if u["type"] == "sampled_forecast_shard" and u["targets"] == [wire])
+             for target, wire in zip(TARGETS, ["lr_ged_sb", "lr_ged_ns", "lr_ged_os"])}
+    assert sizes["lr_sb_best"] < 2500 and sizes["lr_ns_best"] < 2500 < sizes["lr_os_best"]
+
+
+def test_the_dry_run_writes_and_checks_the_files_and_refuses_one_that_is_too_large(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The dry run is where a file that does not fit is seen before a credential is touched."""
+    import tools.shelf.compressed_shelf_files as compressed
+
+    _ensemble(tmp_path, monkeypatch, "plain_pool", meta='{"reconciliation": None}', hyperparameters=THOUSAND_DRAWS)
+    pool = _pool_whose_last_target_does_not_compress(tmp_path)
+
+    assert main(["--pool", str(pool), "--ensemble", "plain_pool"]) == 0
+    out = capsys.readouterr().out
+    assert out.count("4 monthly files written compressed and read back") == 3
+    assert "DRY RUN" in out
+
+    monkeypatch.setattr(compressed, "STORE_REFUSES_FROM_BYTES", 2500)
+    with pytest.raises(Refuse, match="lr_os_best.*The store refuses"):
+        main(["--pool", str(pool), "--ensemble", "plain_pool"])
+
+
+def test_a_refused_upload_ends_the_publish_and_is_not_reported_as_success(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The store refuses the very first file. `main` must not go on to the next target."""
+    _ensemble(tmp_path, monkeypatch, "plain_pool", meta='{"reconciliation": None}')
+    pool = _pool(tmp_path)
+    store, _ = _install_a_recording_store(monkeypatch, refuse=(0,))
+    with pytest.raises(RuntimeError, match="The manifest is withheld"):
+        main(["--pool", str(pool), "--ensemble", "plain_pool", "--publish", "--no-env-load"])
+    assert store.uploads == [] and store.attempts == 1
+
+
+def test_resuming_uploads_only_the_targets_named(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """`--targets` exists so that a committed target is not uploaded a second time."""
+    _ensemble(tmp_path, monkeypatch, "plain_pool", meta='{"reconciliation": None}')
+    pool = _pool(tmp_path)
+    store, _ = _install_a_recording_store(monkeypatch)
+    assert main(["--pool", str(pool), "--ensemble", "plain_pool", "--publish", "--no-env-load",
+                 "--targets", "lr_os_best"]) == 0
+    assert [upload["targets"] for upload in store.uploads] == [["lr_ged_os"]] * 5
+    assert [upload["type"] for upload in store.uploads] == ["sampled_forecast_shard"] * 4 + ["sampled_forecast_manifest"]
+
+
+def test_a_target_named_twice_is_refused(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _ensemble(tmp_path, monkeypatch, "plain_pool", meta='{"reconciliation": None}')
+    pool = _pool(tmp_path)
+    with pytest.raises(Refuse, match="names a target twice"):
+        main(["--pool", str(pool), "--ensemble", "plain_pool", "--targets", "lr_sb_best,lr_sb_best"])
 
 
 def test_an_ensemble_that_declares_no_reconciliation_is_published_as_not_reconciled(

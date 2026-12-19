@@ -74,19 +74,25 @@ def _stage(frame, tmp_path: Path, **overrides):
 
 
 class _Store:
-    """Stands where `DatastoreModule` stands. `refuse_from` makes it refuse that upload onward."""
+    """Stands where `DatastoreModule` stands. `refuse` names the upload attempts (counted from 0)
+    that it refuses; every other attempt is accepted and recorded."""
 
-    def __init__(self, refuse_from: int | None = None) -> None:
+    def __init__(self, refuse: tuple[int, ...] = (), result_without_success: bool = False) -> None:
         self.uploads: list[dict] = []
-        self.refuse_from = refuse_from
+        self.attempts = 0
+        self.refuse = refuse
+        self.result_without_success = result_without_success
 
     def upload_data(self, *, file, filename, loa, name, type, targets, category, description):
-        if self.refuse_from is not None and len(self.uploads) >= self.refuse_from:
+        attempt, self.attempts = self.attempts, self.attempts + 1
+        if attempt in self.refuse:
             return types.SimpleNamespace(success=False, error="refused by the test store", data=None)
         self.uploads.append(
             {"name": name, "filename": filename, "type": type, "targets": targets, "loa": loa,
              "category": category, "bytes": Path(file).read_bytes()}
         )
+        if self.result_without_success:
+            return types.SimpleNamespace(data={"file_id": f"id-{len(self.uploads)}"})
         return types.SimpleNamespace(success=True, data={"file_id": f"id-{len(self.uploads)}"})
 
 
@@ -208,19 +214,108 @@ def test_a_file_exactly_at_the_limit_is_refused_and_one_byte_below_is_not(
     assert _stage(frame, tmp_path).largest == size
 
 
-def test_a_file_that_does_not_read_back_equal_is_not_staged(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """If the writer ever put other values in the file, staging refuses it."""
+def _rewritten(file_bytes: bytes, **replaced: bytes) -> bytes:
+    """The same monthly file with some members replaced (or, given None, left out)."""
+    members = {**_members(file_bytes), **replaced}
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
+        for name, data in members.items():
+            if data is not None:
+                archive.writestr(name, data)
+    return buffer.getvalue()
+
+
+def _npy(array: np.ndarray) -> bytes:
+    buffer = io.BytesIO()
+    np.save(buffer, array)
+    return buffer.getvalue()
+
+
+def _identifiers(time: np.ndarray, unit: np.ndarray) -> bytes:
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        archive.writestr("time.npy", _npy(time))
+        archive.writestr("unit.npy", _npy(unit))
+    return buffer.getvalue()
+
+
+def _one_value_off(file_bytes: bytes) -> bytes:
+    values = np.load(io.BytesIO(_members(file_bytes)["y_pred.npy"]))
+    values[0, 0] += 1.0
+    return _rewritten(file_bytes, **{"y_pred.npy": _npy(values)})
+
+
+def _as_float64(file_bytes: bytes) -> bytes:
+    values = np.load(io.BytesIO(_members(file_bytes)["y_pred.npy"]))
+    return _rewritten(file_bytes, **{"y_pred.npy": _npy(values.astype(np.float64))})
+
+
+def _a_row_short(file_bytes: bytes) -> bytes:
+    values = np.load(io.BytesIO(_members(file_bytes)["y_pred.npy"]))
+    return _rewritten(file_bytes, **{"y_pred.npy": _npy(values[:-1])})
+
+
+def _cells_reversed(file_bytes: bytes) -> bytes:
+    units = np.arange(100, 100 + CELLS, dtype=np.int64)[::-1].copy()
+    return _rewritten(file_bytes, **{"identifiers.npz": _identifiers(np.full(CELLS, MONTHS[0], dtype=np.int64), units)})
+
+
+def _another_month(file_bytes: bytes) -> bytes:
+    units = np.arange(100, 100 + CELLS, dtype=np.int64)
+    return _rewritten(file_bytes, **{"identifiers.npz": _identifiers(np.full(CELLS, 999, dtype=np.int64), units)})
+
+
+def _another_header(file_bytes: bytes) -> bytes:
+    header = json.loads(_members(file_bytes)["metadata.json"])
+    header["provenance"]["reconciled"] = True
+    return _rewritten(file_bytes, **{"metadata.json": json.dumps(header).encode()})
+
+
+def _a_member_missing(file_bytes: bytes) -> bytes:
+    return _rewritten(file_bytes, **{"metadata.json": None})
+
+
+def _a_member_too_many(file_bytes: bytes) -> bytes:
+    return _rewritten(file_bytes, **{"extra.txt": b"not part of a monthly file"})
+
+
+@pytest.mark.parametrize(
+    ("corrupt", "message"),
+    [
+        (_one_value_off, "values read back differ"),
+        (_as_float64, "read back as float64"),
+        (_a_row_short, "read back as float32"),
+        (_cells_reversed, "identifiers read back differ"),
+        (_another_month, "identifiers read back differ"),
+        (_another_header, "header read back differs"),
+        (_a_member_missing, "not exactly"),
+        (_a_member_too_many, "not exactly"),
+    ],
+)
+def test_a_file_that_does_not_read_back_as_its_frame_is_not_staged(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, corrupt, message: str
+) -> None:
+    """Each way a written file could differ from the frame it came from is refused."""
     frame = _frame(tmp_path)
     real = subject.monthly_file_bytes
+    monkeypatch.setattr(subject, "monthly_file_bytes", lambda *arguments: corrupt(real(*arguments)))
+    with pytest.raises(NotPublishable, match=message):
+        _stage(frame, tmp_path)
 
-    def one_value_off(values_npy: bytes, time, unit, header: bytes) -> bytes:
-        values = np.load(io.BytesIO(values_npy))
-        values[0, 0] += 1.0
-        buffer = io.BytesIO()
-        np.save(buffer, values)
-        return real(buffer.getvalue(), time, unit, header)
 
-    monkeypatch.setattr(subject, "monthly_file_bytes", one_value_off)
+def test_the_hash_and_the_checks_are_taken_from_the_file_that_is_uploaded(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """If the file on disk differed from the bytes in memory, the file on disk is what is judged."""
+    frame = _frame(tmp_path)
+    real_write = Path.write_bytes
+
+    def write_something_else(self: Path, data: bytes) -> int:
+        if self.name.endswith(".tap.zip"):
+            return real_write(self, _one_value_off(data))
+        return real_write(self, data)
+
+    monkeypatch.setattr(Path, "write_bytes", write_something_else)
     with pytest.raises(NotPublishable, match="values read back differ"):
         _stage(frame, tmp_path)
 
@@ -235,12 +330,68 @@ def test_months_with_differing_cell_counts_are_refused(tmp_path: Path) -> None:
         _stage(load_pf(directory, level="pgm", mmap=True), tmp_path)
 
 
-def test_a_refusal_by_the_store_stops_the_uploads_and_withholds_the_manifest(tmp_path: Path) -> None:
+def test_one_refused_monthly_file_stops_the_uploads_and_withholds_the_manifest(tmp_path: Path) -> None:
+    """The store refuses the second file ONLY and would accept everything after it.
+
+    If the refusal were ignored, the third file and the manifest would follow, and the run
+    would be committed with a month missing.
+    """
     staged = _stage(_frame(tmp_path), tmp_path)
-    store = _Store(refuse_from=1)
+    store = _Store(refuse=(1,))
     with pytest.raises(RuntimeError, match="The manifest is withheld"):
         upload_target(store, staged)
     assert [upload["type"] for upload in store.uploads] == [library.SHARD_TYPE]
+    assert store.attempts == 2  # nothing was tried after the refusal
+
+
+def test_a_refused_manifest_is_an_error(tmp_path: Path) -> None:
+    """All three monthly files are accepted and the manifest alone is refused: not a success."""
+    staged = _stage(_frame(tmp_path), tmp_path)
+    store = _Store(refuse=(3,))
+    with pytest.raises(RuntimeError, match="manifest.json"):
+        upload_target(store, staged)
+    assert [upload["type"] for upload in store.uploads] == [library.SHARD_TYPE] * 3
+
+
+def test_a_store_answer_that_does_not_say_success_is_a_refusal(tmp_path: Path) -> None:
+    staged = _stage(_frame(tmp_path), tmp_path)
+    store = _Store(result_without_success=True)
+    with pytest.raises(RuntimeError, match="did not accept"):
+        upload_target(store, staged)
+    assert store.attempts == 1
+
+
+def test_every_file_of_a_target_and_its_manifest_carry_one_generation_time(tmp_path: Path) -> None:
+    """When no time is handed in, one is taken once, not once per file."""
+    import itertools
+
+    ticks = itertools.count()
+
+    class _Clock:
+        @staticmethod
+        def now(zone):
+            import datetime as real
+
+            return real.datetime(2026, 12, 19, 16, 0, next(ticks), tzinfo=zone)
+
+    original = subject.datetime
+    subject.datetime = _Clock
+    try:
+        staged = _stage(_frame(tmp_path), tmp_path, generated_at=None)
+    finally:
+        subject.datetime = original
+    stamps = {read_back(file.path.read_bytes())[3]["generated_at"] for file in staged.files}
+    assert stamps == {staged.generated_at} == {"2026-12-19T16:00:00+00:00"}
+    assert upload_target(_Store(), staged)["generated_at"] == staged.generated_at
+
+
+def test_a_frame_holding_a_missing_value_is_staged_as_it_is(tmp_path: Path) -> None:
+    """A NaN reads back as a NaN. Whether a forecast may hold one is not this module's rule."""
+    values = np.arange(len(MONTHS) * CELLS * DRAWS, dtype=np.float32).reshape(-1, DRAWS)
+    values[2, 1] = np.nan
+    staged = _stage(_frame(tmp_path, values=values), tmp_path)
+    read = np.concatenate([read_back(file.path.read_bytes())[0] for file in staged.files])
+    assert np.array_equal(read, values, equal_nan=True) and np.isnan(read[2, 1])
 
 
 def test_an_internal_target_with_no_wire_name_is_refused(tmp_path: Path) -> None:
