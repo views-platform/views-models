@@ -191,8 +191,12 @@ notebook, a one-off — build it yourself:
 
 ```bash
 uv venv --python 3.11 /workspace/venv
+# The views-hydranet line the model's own requirements.txt declares, e.g. ">=0.1.11,<0.2.0"
+# for the roster and "==0.3.0" for the #825 models. pod_run_model.sh reads it the same way.
+HYDRANET_SPEC=$(grep -E '^[[:space:]]*views-hydranet([[:space:]]|[~=<>!])' \
+    /workspace/views-models/models/<model>/requirements.txt | sed 's/#.*//' | tr -d '[:space:]')
 uv pip install --python /workspace/venv/bin/python \
-    "views-hydranet~=0.1.1" "views-datafactory>=1.13.0,<2.0.0" \
+    "$HYDRANET_SPEC" "views-datafactory>=1.24.0,<2.0.0" \
     "views-pipeline-core[appwrite]"
 uv pip install --python /workspace/venv/bin/python "toolz>=0.12.1"
 ```

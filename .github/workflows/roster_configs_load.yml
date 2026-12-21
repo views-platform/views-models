@@ -33,7 +33,8 @@ name: Roster Configs Load
 # setting; this job goes red until 0.1.11 is on PyPI, which is why #746 merges after it),
 # 0.1.14 at #729 (the ranker's log-gain body and loss_normalization; 0.1.13 refuses them),
 # 0.1.15 at #729 (a ranking body emits its raw score, not expm1 of it), 0.1.16 at #729 (the
-# manifest labels that output 'score').
+# manifest labels that output 'score'). A second step pins views-hydranet==0.3.0, in step with
+# the exact pin of the ten #825 lognormal-experiment models (2026-12-21).
 on:
   push:
     branches: [main, development]
@@ -52,9 +53,19 @@ jobs:
 
       - name: Install the config layer (CPU-only torch — a validator imports it; see header)
         run: |
-          pip install pytest "numpy<3" "pydantic>=2,<3"
+          pip install pytest "numpy<3" "pydantic>=2,<3" pyyaml packaging
           pip install torch --index-url https://download.pytorch.org/whl/cpu
-          pip install --no-deps "views-hydranet==0.1.16"
 
-      - name: Roster configs load — every member constructs through HydraNetConfig
-        run: pytest tests/test_roster_configs_load.py -v
+      # One step per views-hydranet release a tracked model declares. The install and the
+      # pytest run share a step, because the test reads the steps that way: a model is
+      # constructed only by a release its own requirements.txt accepts, and skipped otherwise
+      # (#825). test_every_declared_release_is_loaded_in_ci fails if a declared release has no step.
+      - name: Configs load on views-hydranet 0.1.16 — the roster and every <0.2.0 model
+        run: |
+          pip install --no-deps "views-hydranet==0.1.16"
+          pytest tests/test_roster_configs_load.py -v -rs
+
+      - name: Configs load on views-hydranet 0.3.0 — the lognormal experiment (#825)
+        run: |
+          pip install --no-deps "views-hydranet==0.3.0"
+          pytest tests/test_roster_configs_load.py -v -rs

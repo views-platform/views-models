@@ -297,6 +297,13 @@ def test_environment_sharing_is_recorded_not_discovered():
         # source; alone in its prefix (C-116).
         # 1 -> 2 the same day: thick_whale, first_gambler with the glm learner (#801).
         "views-markov": 2,
+        # views-hydranet-0.3: 10 on 2026-12-21, the lognormal experiment of #825. Its ten models
+        # ask views-hydranet==0.3.0 while the 37 tenants of envs/views-hydranet ask <0.2.0, and one
+        # prefix cannot hold both (test_no_environment_holds_mutually_unsatisfiable_specs, C-115).
+        # So their run.sh names their own prefix: a deliberate act, the only difference from the
+        # violet_visitor launcher they were copied from. All ten share it, because control and
+        # treatment must install the same code (C-116).
+        "views-hydranet-0.3": 10,
         "views-graphdb": 1,
         #: `views-seldon: 1` and `views-faoapi: 1` REMOVED 2026-11-29 (#284) with
         #: `apis/seldon_api/` and `apis/un_fao/`. Each prefix had exactly one tenant — the
