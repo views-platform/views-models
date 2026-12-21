@@ -164,6 +164,7 @@ if [ ! -d "$REPO/.git" ]; then
   git clone --depth 1 -b development https://github.com/views-platform/views-models.git "$REPO" \
     || die "clone failed"
 fi
+[ -d "$REPO/models/$MODEL" ] || die "no such model: models/$MODEL"
 MODEL_REQUIREMENTS="$REPO/models/$MODEL/requirements.txt"
 [ -f "$MODEL_REQUIREMENTS" ] || die "no requirements file: models/$MODEL/requirements.txt"
 [ "$(grep -c -E '^[[:space:]]*views-hydranet([[:space:]]|[~=<>!])' "$MODEL_REQUIREMENTS")" = 1 ] \
@@ -187,7 +188,7 @@ if [ ! -x "$VENV/bin/python" ]; then
   # longer exists, so the repository never learned it.
   uv pip install --python "$VENV/bin/python" \
       "$HYDRANET_SPEC" "views-datafactory>=1.24.0,<2.0.0" \
-      "views-pipeline-core[appwrite]" || die "pip install failed"
+      "views-pipeline-core[appwrite]" packaging || die "pip install failed"
   # register C-151: viewser pins toolz<0.12, which cannot import tlz submodules on
   # Python 3.11 and breaks EVERY datafactory fetch. Override after resolution.
   #

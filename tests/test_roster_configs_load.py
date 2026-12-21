@@ -140,7 +140,8 @@ def test_the_tracked_config_can_be_constructed(model):
     # `test_every_declared_release_is_loaded_in_ci` keeps such a step in existence (#825).
     installed = Version(installed_version("views-hydranet"))
     declared = _declared_hydranet(model)
-    if installed not in declared:
+    # prereleases=True: the same rule as the pod runner's own check (stage verify_hydranet_version).
+    if not declared.contains(installed, prereleases=True):
         pytest.skip(f"{model} asks views-hydranet{declared}; this run has {installed}")
 
     try:
