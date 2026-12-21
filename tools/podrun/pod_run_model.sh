@@ -154,6 +154,23 @@ AVAIL_GB=$(df -BG --output=avail "$ROOT" | tail -1 | tr -dc '0-9')
 [ "$AVAIL_GB" -ge 40 ] || die "only ${AVAIL_GB}GB free on $ROOT; one model needs ~20GB"
 echo "free on $ROOT: ${AVAIL_GB}GB"
 
+# ── 0b. repo, and the views-hydranet this model asks for ─────────────────────────
+# The clone comes BEFORE the environment, because the install below reads the model's own
+# requirements.txt (#825). Until 2026-12-21 the install named one fixed 0.1.x range for
+# views-hydranet and gave every model 0.1.x whatever it declared; the #825 models ask ==0.3.0, and 0.1.x
+# refuses their body. The roster asks >=0.1.11,<0.2.0, which resolves to the same 0.1.x as before.
+if [ ! -d "$REPO/.git" ]; then
+  stage clone
+  git clone --depth 1 -b development https://github.com/views-platform/views-models.git "$REPO" \
+    || die "clone failed"
+fi
+MODEL_REQUIREMENTS="$REPO/models/$MODEL/requirements.txt"
+[ -f "$MODEL_REQUIREMENTS" ] || die "no requirements file: models/$MODEL/requirements.txt"
+HYDRANET_SPEC=$(grep -E '^[[:space:]]*views-hydranet([[:space:]]|[~=<>!])' "$MODEL_REQUIREMENTS" | sed 's/#.*//' | tr -d '[:space:]')
+[ -n "$HYDRANET_SPEC" ] && [ "$(printf '%s\n' "$HYDRANET_SPEC" | wc -l)" = 1 ] \
+  || die "models/$MODEL/requirements.txt must declare views-hydranet exactly once, with a version"
+echo "views-hydranet asked for by models/$MODEL/requirements.txt: $HYDRANET_SPEC"
+
 # ── 1. environment (skipped if a previous run on this pod built it) ───────────────
 if [ ! -x "$VENV/bin/python" ]; then
   stage install_system
@@ -169,7 +186,7 @@ if [ ! -x "$VENV/bin/python" ]; then
   # attempt failed on 2026-09-29 (views-models#517); it was fixed by hand on a pod that no
   # longer exists, so the repository never learned it.
   uv pip install --python "$VENV/bin/python" \
-      "views-hydranet~=0.1.1" "views-datafactory>=1.24.0,<2.0.0" \
+      "$HYDRANET_SPEC" "views-datafactory>=1.24.0,<2.0.0" \
       "views-pipeline-core[appwrite]" || die "pip install failed"
   # register C-151: viewser pins toolz<0.12, which cannot import tlz submodules on
   # Python 3.11 and breaks EVERY datafactory fetch. Override after resolution.
@@ -206,6 +223,21 @@ else
   echo "venv already present and built by this script — reusing"
 fi
 
+stage verify_hydranet_version
+# A venv is built once per pod and reused by the next model. If that model asks for another
+# views-hydranet (#825), reuse would train it on the wrong release and report success.
+HYDRANET_SPEC="$HYDRANET_SPEC" "$VENV/bin/python" - <<'PY' \
+  || die "the venv's views-hydranet does not satisfy $HYDRANET_SPEC (models/$MODEL/requirements.txt). It was built for another model -- rm -rf $VENV and re-run (#825)."
+import os
+from importlib.metadata import version
+from packaging.requirements import Requirement
+wanted = Requirement(os.environ["HYDRANET_SPEC"])
+have = version("views-hydranet")
+if not wanted.specifier.contains(have, prereleases=True):
+    raise SystemExit(f"views-hydranet {have} is installed; the model asks for {wanted.specifier}")
+print("views-hydranet", have, "satisfies", wanted.specifier)
+PY
+
 stage verify_env
 "$VENV/bin/python" - <<'PY' || die "environment verification failed"
 import torch, tlz.curried, views_hydranet, views_pipeline_core, datafactory_query
@@ -230,12 +262,7 @@ from views_pipeline_core.modules.appwrite import file as _appwrite_file  # noqa:
 print("appwrite client importable — the publish path exists")
 PY
 
-# ── 2. repo ───────────────────────────────────────────────────────────────────────
-if [ ! -d "$REPO/.git" ]; then
-  stage clone
-  git clone --depth 1 -b development https://github.com/views-platform/views-models.git "$REPO" \
-    || die "clone failed"
-fi
+# ── 2. repo (cloned in 0b, before the environment) ────────────────────────────────
 stage check_checkout
 [ -d "$REPO/models/$MODEL" ] || die "no such model: models/$MODEL"
 [ -f "$REPO/tools/collapse/collapse_predictions.py" ] \

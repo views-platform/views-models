@@ -43,7 +43,7 @@
 #
 # ## Why this is a sibling and not a flag on pod_run_model.sh
 #
-# pod_run_model.sh installs `views-hydranet~=0.1.1` at line 172 and imports views_hydranet. It
+# pod_run_model.sh installs the views-hydranet its model declares and imports views_hydranet. It
 # is the HydraNet runner and honest about it. These are views-baseline models, so a --library
 # flag would branch it at the install set, the import, the artifact check and the deliverable
 # shape — four places, both paths harder to read. pod_run_fao_delivery.sh and
