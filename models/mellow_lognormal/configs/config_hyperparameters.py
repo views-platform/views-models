@@ -47,6 +47,10 @@ def get_hp_config():
         'weight_init': 'xavier_norm',
         # gated forecast (gate x body); all-cell body
         'body': 'nll_softplus_lognormal',
+        # views-models#825 plan item 1 (asked by views-hydranet 2026-12-21): also write each cell's level
+        # from the distribution's own mean, one npz per origin under data/generated/body_mean_*. Same in
+        # both arms; it averages tensors the forecast already computes and does not change the draws.
+        'dump_body_mean': True,
         # views-hydranet ADR-082 (from 0.1.19): refuse a forecast above this many times the
         # largest value of the target in the training months. Required; older versions ignore it.
         'max_forecast_to_training_ratio': 1000,
