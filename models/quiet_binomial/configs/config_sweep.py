@@ -15,7 +15,7 @@ def get_sweep_config():
     """
 
     sweep_config = {
-    'name': 'violet_visitor_sweep',
+    'name': 'quiet_binomial_sweep',
     'method': 'grid'
     }
 

@@ -15,7 +15,7 @@ def get_sweep_config():
     """
 
     sweep_config = {
-    'name': 'violet_visitor_sweep',
+    'name': 'nimble_lognormal_sweep',
     'method': 'grid'
     }
 
