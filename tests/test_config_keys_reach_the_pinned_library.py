@@ -58,7 +58,15 @@ EXPECTED_UNUSED = frozenset({"body_nll_denominator"})
 
 
 def _runner_extraction_line() -> str:
-    """The runner's own line that reads a model's views-hydranet requirement, verbatim."""
+    """The runner's own line that reads a model's views-hydranet requirement, verbatim.
+
+    It reads `$MODEL_REQUIREMENTS`, which this file sets itself, so the runner's own
+    assignment of that variable is pinned too: pointed at any other file, every model would
+    get that file's range and this test would still pass (guard audit, #825).
+    """
+    text = RUNNER.read_text(encoding="utf-8")
+    assignments = [line.strip() for line in text.splitlines() if line.strip().startswith("MODEL_REQUIREMENTS=")]
+    assert assignments == ['MODEL_REQUIREMENTS="$REPO/models/$MODEL/requirements.txt"'], assignments
     lines = [
         line.strip() for line in RUNNER.read_text(encoding="utf-8").splitlines()
         if line.strip().startswith("HYDRANET_SPEC=$(")

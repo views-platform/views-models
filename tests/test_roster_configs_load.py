@@ -278,6 +278,16 @@ def _ci_steps_that_load_configs() -> list[set[Version]]:
             tokens = shlex.split(step.get("run") or "", comments=True)
             if "tests/test_roster_configs_load.py" not in tokens:
                 continue
+            name = step.get("name", "?")
+            pins = [i for i, t in enumerate(tokens) if t.startswith("views-hydranet==")]
+            # Each of these left the job green with ten models unconstructed (guard audit, #825):
+            # a skipped step, a swallowed failure, a narrowed selection, and pytest running
+            # before the install, against the release the PREVIOUS step left behind.
+            assert "if" not in step, f"step {name!r} is conditional"
+            assert not {"||", "-k", "--deselect"} & set(tokens), f"step {name!r} narrows or masks the run"
+            assert pins and max(pins) < tokens.index("pytest"), (
+                f"step {name!r} must install views-hydranet before it runs pytest"
+            )
             loading.append({
                 Version(t.split("==", 1)[1]) for t in tokens if t.startswith("views-hydranet==")
             })

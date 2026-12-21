@@ -157,8 +157,8 @@ echo "free on $ROOT: ${AVAIL_GB}GB"
 # ── 0b. repo, and the views-hydranet this model asks for ─────────────────────────
 # The clone comes BEFORE the environment, because the install below reads the model's own
 # requirements.txt (#825). Until 2026-12-21 the install named one fixed 0.1.x range for
-# views-hydranet and gave every model 0.1.x whatever it declared; the #825 models ask ==0.3.0, and 0.1.x
-# refuses their body. The roster asks >=0.1.11,<0.2.0, which resolves to the same 0.1.x as before.
+# views-hydranet and gave every model 0.1.x whatever it declared; the #825 models ask
+# ==0.3.0, and 0.1.x refuses their body. The roster asks >=0.1.11,<0.2.0, which resolves to the same 0.1.x as before.
 if [ ! -d "$REPO/.git" ]; then
   stage clone
   git clone --depth 1 -b development https://github.com/views-platform/views-models.git "$REPO" \
@@ -166,9 +166,9 @@ if [ ! -d "$REPO/.git" ]; then
 fi
 MODEL_REQUIREMENTS="$REPO/models/$MODEL/requirements.txt"
 [ -f "$MODEL_REQUIREMENTS" ] || die "no requirements file: models/$MODEL/requirements.txt"
-HYDRANET_SPEC=$(grep -E '^[[:space:]]*views-hydranet([[:space:]]|[~=<>!])' "$MODEL_REQUIREMENTS" | sed 's/#.*//' | tr -d '[:space:]')
-[ -n "$HYDRANET_SPEC" ] && [ "$(printf '%s\n' "$HYDRANET_SPEC" | wc -l)" = 1 ] \
+[ "$(grep -c -E '^[[:space:]]*views-hydranet([[:space:]]|[~=<>!])' "$MODEL_REQUIREMENTS")" = 1 ] \
   || die "models/$MODEL/requirements.txt must declare views-hydranet exactly once, with a version"
+HYDRANET_SPEC=$(grep -E '^[[:space:]]*views-hydranet([[:space:]]|[~=<>!])' "$MODEL_REQUIREMENTS" | sed 's/#.*//' | tr -d '[:space:]')
 echo "views-hydranet asked for by models/$MODEL/requirements.txt: $HYDRANET_SPEC"
 
 # ── 1. environment (skipped if a previous run on this pod built it) ───────────────
@@ -227,7 +227,7 @@ stage verify_hydranet_version
 # A venv is built once per pod and reused by the next model. If that model asks for another
 # views-hydranet (#825), reuse would train it on the wrong release and report success.
 HYDRANET_SPEC="$HYDRANET_SPEC" "$VENV/bin/python" - <<'PY' \
-  || die "the venv's views-hydranet does not satisfy $HYDRANET_SPEC (models/$MODEL/requirements.txt). It was built for another model -- rm -rf $VENV and re-run (#825)."
+  || die "the venv's views-hydranet does not satisfy $HYDRANET_SPEC (models/$MODEL/requirements.txt), or the check could not run (see the Python error above). A venv built for another model -- rm -rf $VENV and re-run (#825)."
 import os
 from importlib.metadata import version
 from packaging.requirements import Requirement

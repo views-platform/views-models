@@ -46,6 +46,42 @@ def _run_check(tmp_path: Path, installed: str, spec: str) -> subprocess.Complete
     )
 
 
+def _run_stage(tmp_path: Path, installed: str, spec: str) -> subprocess.CompletedProcess:
+    """Run the runner's whole `verify_hydranet_version` stage as shell, `|| die` included."""
+    fragment = SCRIPT.split("stage verify_hydranet_version", 1)[1].split("stage verify_env", 1)[0]
+    dist = tmp_path / "site" / f"views_hydranet-{installed}.dist-info"
+    dist.mkdir(parents=True)
+    (dist / "METADATA").write_text(
+        f"Metadata-Version: 2.1\nName: views-hydranet\nVersion: {installed}\n"
+    )
+    venv_bin = tmp_path / "venv" / "bin"
+    venv_bin.mkdir(parents=True)
+    (venv_bin / "python").symlink_to(sys.executable)
+    prelude = 'die() { echo "DIED: $*"; exit 7; }\n'
+    env = {
+        **os.environ, "PYTHONPATH": str(tmp_path / "site"), "HYDRANET_SPEC": spec,
+        "VENV": str(tmp_path / "venv"), "MODEL": "some_model",
+    }
+    return subprocess.run(["bash", "-c", prelude + fragment], env=env, capture_output=True, text=True)
+
+
+@pytest.mark.parametrize(
+    "installed, spec, accepted",
+    [
+        ("0.1.19", "views-hydranet>=0.1.11,<0.2.0", True),
+        ("0.1.19", "views-hydranet==0.3.0", False),
+    ],
+)
+def test_the_stage_stops_the_run_on_a_wrong_release(tmp_path, installed, spec, accepted):
+    """The shell around the check, not only its Python: a refused release must reach `die`."""
+    result = _run_stage(tmp_path, installed, spec)
+    assert (result.returncode == 0) is accepted, (
+        f"installed {installed}, asked {spec}: exit {result.returncode}\n{result.stdout}{result.stderr}"
+    )
+    if not accepted:
+        assert result.returncode == 7 and "DIED:" in result.stdout, "a refusal did not reach die"
+
+
 @pytest.mark.parametrize(
     "installed, spec, accepted",
     [
