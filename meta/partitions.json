@@ -21,10 +21,10 @@
   },
   "steps_default": 36,
   "forecasting": {
-    "last_complete_month": 562,
-    "store_build_commit": "da3f86dd2c5e8eecae51dfee157be3bb4a4b8d88",
-    "store_build_tag": "v1.23.0",
-    "store_contract_version": "1.1.0",
-    "read_at": "2026-12-14T12:06:19Z"
+    "last_complete_month": 563,
+    "store_build_commit": "fb270c3a3a1e77acfc7d9a411c6d0ad70dc775f2",
+    "store_build_tag": "v1.26.0",
+    "store_contract_version": "1.5.0",
+    "read_at": "2026-12-22T15:36:33Z"
   }
 }
