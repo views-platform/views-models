@@ -1,0 +1,8 @@
+# views-models#828, the hurdle experiment: EXACTLY 0.3.1, in both arms (tidal_lantern, copper_kettle).
+# 0.3.1 changes training for every frozen model (the total loss is the plain sum of the task
+# losses, views-hydranet#752), makes the zero-truncated NB divide its loss by every cell (#755) and
+# draw exactly (#441). So the control arm must install the same release, or the comparison measures
+# the release and not the body. One conda prefix cannot hold 0.3.1 beside the ten #825 models'
+# ==0.3.0 or the fleet's <0.2.0, so these two have their own (envs/views-hydranet-0.3.1, see run.sh).
+views-hydranet==0.3.1
+views-datafactory>=1.24.0,<2.0.0
