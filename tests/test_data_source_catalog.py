@@ -117,4 +117,6 @@ def test_the_split_is_what_the_catalog_says():
     # baselines, and the *_condor models are #801's comparison.
     # 109 -> 119 on 2026-12-21: the ten lognormal-experiment models of #825
     # (`{calm,keen,mellow,nimble,quiet}_{binomial,lognormal}`), copies of violet_visitor.
-    assert dict(counts) == {VIEWSER: 77, DATAFACTORY: 119, SYNTHETIC: 6}, dict(counts)
+    # 119 -> 121 on 2026-12-22: the two hurdle-experiment models of #828 (tidal_lantern,
+    # copper_kettle), copies of calm_binomial.
+    assert dict(counts) == {VIEWSER: 77, DATAFACTORY: 121, SYNTHETIC: 6}, dict(counts)

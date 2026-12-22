@@ -34,7 +34,8 @@ name: Roster Configs Load
 # 0.1.14 at #729 (the ranker's log-gain body and loss_normalization; 0.1.13 refuses them),
 # 0.1.15 at #729 (a ranking body emits its raw score, not expm1 of it), 0.1.16 at #729 (the
 # manifest labels that output 'score'). A second step pins views-hydranet==0.3.0, in step with
-# the exact pin of the ten #825 lognormal-experiment models (2026-12-21).
+# the exact pin of the ten #825 lognormal-experiment models (2026-12-21). A third pins
+# views-hydranet==0.3.1, the exact pin of the two #828 hurdle-experiment models (2026-12-22).
 on:
   push:
     branches: [main, development]
@@ -68,4 +69,9 @@ jobs:
       - name: Configs load on views-hydranet 0.3.0 — the lognormal experiment (#825)
         run: |
           pip install --no-deps "views-hydranet==0.3.0"
+          pytest tests/test_roster_configs_load.py -v -rs
+
+      - name: Configs load on views-hydranet 0.3.1 — the hurdle experiment (#828)
+        run: |
+          pip install --no-deps "views-hydranet==0.3.1"
           pytest tests/test_roster_configs_load.py -v -rs

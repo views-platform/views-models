@@ -85,6 +85,12 @@ LOGNORMAL_EXPERIMENT = tuple(
     for arm in ("binomial", "lognormal")
 )
 
+#: The hurdle experiment (views-models#828; views-hydranet epic #832): arm H `tidal_lantern`
+#: (`nll_softplus_truncated_nb`, the zero-truncated NB) and arm N `copper_kettle` (`nll_softplus_nb`),
+#: seed 42, copies of calm_binomial. Both ask views-hydranet==0.3.1, a third declared release, so CI
+#: has a third step. Their names follow the README rule and say nothing about the arm.
+HURDLE_EXPERIMENT = ("tidal_lantern", "copper_kettle")
+
 TRACKED_MODELS = (
     list(ROSTER_MODELS)
     + list(EXPERIMENT_ARMS)
@@ -92,6 +98,7 @@ TRACKED_MODELS = (
     + list(RANKING_PAIR)
     + list(NB_CONTROL_SEEDS)
     + list(LOGNORMAL_EXPERIMENT)
+    + list(HURDLE_EXPERIMENT)
 )
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -222,7 +229,7 @@ def test_every_category_of_tracked_config_is_in_scope(func):
     """
     declared = (
         set(ROSTER_MODELS) | set(EXPERIMENT_ARMS) | set(SEED_REPLICATES) | set(RANKING_PAIR)
-        | set(NB_CONTROL_SEEDS) | set(LOGNORMAL_EXPERIMENT)
+        | set(NB_CONTROL_SEEDS) | set(LOGNORMAL_EXPERIMENT) | set(HURDLE_EXPERIMENT)
     )
     scope = _parametrized_scope(func)
     assert scope == declared, (

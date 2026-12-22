@@ -701,6 +701,11 @@ def test_a_package_is_declared_the_same_way_everywhere():
             "==0.3.0": "the ten #825 lognormal-experiment models "
                        "({calm,keen,mellow,nimble,quiet}_{binomial,lognormal}): 0.3.0 is the first "
                        "release with nll_softplus_lognormal, and the control must match it",
+            #: The two #828 hurdle-experiment models, likewise exact and in their own prefix,
+            #: envs/views-hydranet-0.3.1.
+            "==0.3.1": "the two #828 hurdle-experiment models (tidal_lantern, copper_kettle): "
+                       "0.3.1 changes frozen-model training and the zero-truncated NB, and the "
+                       "control must match it",
         },
     }
 
