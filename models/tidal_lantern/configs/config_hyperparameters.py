@@ -8,12 +8,17 @@
 def get_hp_config():
     """
     tidal_lantern — the hurdle experiment (views-models#828; views-hydranet epic #832, story #833), arm
-    H, the HURDLE arm. The other arm is `copper_kettle`.
+    H, the HURDLE arm. The other arms are `copper_kettle`, `russet_lynx`.
 
-    A copy of calm_binomial's config as it stood on 2026-12-22, with only these values changed:
-    `body` = 'nll_softplus_truncated_nb' (the zero-truncated negative binomial), and `total_lessons` = 40 for the first pod run, a rehearsal. The
-    300-lesson run comes only after the rehearsal has been read, and needs Simon's yes again.
-    The package is views-hydranet==0.3.1 in both arms (requirements.txt). Run type: calibration.
+    A copy of calm_binomial's config as it stood on 2026-12-22. The three arms differ from each
+    other only in name and `body`; here `body` = 'nll_softplus_truncated_nb' (the zero-truncated negative binomial).
+    The package is views-hydranet==0.3.1 in all three (requirements.txt). Run type: calibration.
+
+    History: a 40-lesson rehearsal of tidal_lantern and copper_kettle ran on 2026-12-22
+    (reports/2026-12-22_hurdle_rehearsal). The 300 lessons below are the runs Simon approved on
+    2026-12-23. russet_lynx was added then as a copy of copper_kettle; it is not calm_lognormal,
+    which pins 0.3.0, where the frozen balancer weighted the losses differently
+    (views-hydranet#752), so it would compare releases and not bodies.
 
     The name says nothing about the arm, by the repository's naming rule (README, "Model Naming
     Conventions"): the settings are here, not in the name.
@@ -103,7 +108,7 @@ def get_hp_config():
         # the FIRST lesson of a cold two-lesson smoke run, which carries warm-up and is not
         # representative of the other 299. config_sweep.py keeps its own, smaller budget on
         # purpose — a sweep explores, it does not produce a deliverable.
-        'total_lessons': 40,  # the #828 rehearsal; 300 only after it has been read and Simon says yes
+        'total_lessons': 300,  # #828, approved by Simon on 2026-12-23 after the 40-lesson rehearsal
         'max_ratio': 0.95,
         'min_ratio': 0.05,
         'slope_ratio': 0.75,
