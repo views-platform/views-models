@@ -119,4 +119,5 @@ def test_the_split_is_what_the_catalog_says():
     # (`{calm,keen,mellow,nimble,quiet}_{binomial,lognormal}`), copies of violet_visitor.
     # 119 -> 121 on 2026-12-22: the two hurdle-experiment models of #828 (tidal_lantern,
     # copper_kettle), copies of calm_binomial.
-    assert dict(counts) == {VIEWSER: 77, DATAFACTORY: 121, SYNTHETIC: 6}, dict(counts)
+    # 121 -> 122 on 2026-12-23: russet_lynx, #828's lognormal arm on 0.3.1, a copy of copper_kettle.
+    assert dict(counts) == {VIEWSER: 77, DATAFACTORY: 122, SYNTHETIC: 6}, dict(counts)

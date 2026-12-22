@@ -89,7 +89,8 @@ LOGNORMAL_EXPERIMENT = tuple(
 #: (`nll_softplus_truncated_nb`, the zero-truncated NB) and arm N `copper_kettle` (`nll_softplus_nb`),
 #: seed 42, copies of calm_binomial. Both ask views-hydranet==0.3.1, a third declared release, so CI
 #: has a third step. Their names follow the README rule and say nothing about the arm.
-HURDLE_EXPERIMENT = ("tidal_lantern", "copper_kettle")
+#: 2026-12-23: arm L `russet_lynx` (`nll_softplus_lognormal`) joins, a copy of copper_kettle on 0.3.1.
+HURDLE_EXPERIMENT = ("tidal_lantern", "copper_kettle", "russet_lynx")
 
 TRACKED_MODELS = (
     list(ROSTER_MODELS)

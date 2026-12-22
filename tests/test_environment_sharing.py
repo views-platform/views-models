@@ -308,7 +308,8 @@ def test_environment_sharing_is_recorded_not_discovered():
         # copper_kettle). They ask ==0.3.1, which neither envs/views-hydranet (<0.2.0) nor
         # envs/views-hydranet-0.3 (==0.3.0) can hold beside its tenants (C-115). Both arms share
         # it, so control and treatment install the same code (C-116).
-        "views-hydranet-0.3.1": 2,
+        # 2 -> 3 on 2026-12-23: russet_lynx, the lognormal arm of #828.
+        "views-hydranet-0.3.1": 3,
         "views-graphdb": 1,
         #: `views-seldon: 1` and `views-faoapi: 1` REMOVED 2026-11-29 (#284) with
         #: `apis/seldon_api/` and `apis/un_fao/`. Each prefix had exactly one tenant — the

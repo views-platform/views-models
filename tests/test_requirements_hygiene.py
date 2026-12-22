@@ -703,7 +703,7 @@ def test_a_package_is_declared_the_same_way_everywhere():
                        "release with nll_softplus_lognormal, and the control must match it",
             #: The two #828 hurdle-experiment models, likewise exact and in their own prefix,
             #: envs/views-hydranet-0.3.1.
-            "==0.3.1": "the two #828 hurdle-experiment models (tidal_lantern, copper_kettle): "
+            "==0.3.1": "the three #828 hurdle-experiment models (tidal_lantern, copper_kettle, russet_lynx): "
                        "0.3.1 changes frozen-model training and the zero-truncated NB, and the "
                        "control must match it",
         },
