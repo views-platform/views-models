@@ -18,9 +18,18 @@ there was no way to do it:
 31 GB of RAM against a measured ~64 GiB pooling peak. Neither machine can re-pool-and-publish.
 This script does neither: it loads the pool the pod already wrote and publishes it as-is.
 
-⭐ IT INVENTS NOTHING. `publish_sampled_forecast` is keyword-only and documents `run_id` and
-`generated_at` as "injectable (§10.2)", and `load_pf` is pipeline-core's own reader. This file
-wires the two together and adds refusals. It does not aggregate, reconcile, or wrap the store.
+⭐ IT INVENTS NOTHING ABOUT THE FORECAST. `load_pf` is pipeline-core's own reader, and the
+header, the names and the wire target are pipeline-core's own functions. This file loads the
+pool, adds refusals, and hands each target to `compressed_shelf_files`. It does not aggregate,
+reconcile, or wrap the store.
+
+THE MONTHLY FILES ARE WRITTEN COMPRESSED (views-models#822). The store refuses a file of 5 MiB
+or more, and pipeline-core's `publish_sampled_forecast` writes each month uncompressed (33 MB at
+128 draws). `tools/shelf/compressed_shelf_files.py` writes the same three members and the same
+header, deflated (about 0.1 MB), reads each file back against its frame, and refuses a file the
+store would refuse BEFORE the first upload. The dry run does all of that except the upload.
+That module is deleted, and the library's publisher called again, when the library can write a
+file the store accepts (views-pipeline-core#656).
 
 ⛔ PUBLISHING IS IRREVERSIBLE AND OUTWARD-FACING, so `--publish` is opt-in: the default run
 reports what it would do and constructs no store at all. The refusals below are not defensive
@@ -82,6 +91,7 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 #: The three regression targets on the wire, in `config_meta.py`'s order. `chrome_box` pools
@@ -453,6 +463,8 @@ def main(argv: list[str] | None = None) -> int:
         unknown = [t for t in selected if t not in TARGETS]
         if unknown:
             raise Refuse(f"unknown target(s) {unknown}; known: {list(TARGETS)}")
+        if len(set(selected)) != len(selected):
+            raise Refuse(f"--targets names a target twice: {list(selected)}. Nothing was sent.")
 
     pool = args.pool.resolve()
     if not pool.is_dir():
@@ -535,42 +547,65 @@ def main(argv: list[str] | None = None) -> int:
         )
     print(f"\n  all three agree at {draws:,} draws, which is what {args.ensemble} declares")
 
-    if not args.publish:
+    # ⛔ Write and check EVERY selected target's files before uploading ANY (views-models#822).
+    # The store refuses a file of 5 MiB or more, and the library's publisher writes each month
+    # uncompressed (33 MB at 128 draws), so the files are written compressed by
+    # `compressed_shelf_files`. A file the store would refuse, or one that does not read back
+    # equal to its frame, stops the run here with nothing on the shelf. The dry run does this
+    # too: it is the only way to see, before a credential is touched, that the files fit.
+    from tools.shelf import compressed_shelf_files
+
+    with tempfile.TemporaryDirectory(prefix="shelf_publish_") as staging:
+        staged = {}
         print()
-        print("DRY RUN — nothing was sent and no store was constructed.")
-        print("Every check above passed. Re-run with --publish to upload.")
-        return 0
+        for target in selected:
+            directory = Path(staging) / target
+            directory.mkdir()
+            try:
+                staged[target] = compressed_shelf_files.stage_target(
+                    frames[target],
+                    directory,
+                    ensemble_name=args.ensemble,
+                    internal_target=target,
+                    run_id=run_id,
+                    level=args.level,
+                    reconciled=reconciled,
+                )
+            except compressed_shelf_files.NotPublishable as not_publishable:
+                # Every selected target is staged before the first upload, so this is true
+                # of the whole invocation, which `stage_target` cannot know.
+                raise Refuse(
+                    f"{target}: {not_publishable} This run of the tool uploaded nothing."
+                ) from not_publishable
+            print(f"  {target:12s} {len(staged[target].files)} monthly files written compressed and "
+                  f"read back; largest {staged[target].largest:,} bytes "
+                  f"(the store refuses {compressed_shelf_files.STORE_REFUSES_FROM_BYTES:,} or more)")
 
-    # Only now is a credential touched. `from_environment()` fails loud and names the missing
-    # variable; nothing here re-implements that check or defaults around it.
-    from views_pipeline_core.configs.prediction_store import PredictionStoreConfig
-    from views_pipeline_core.managers.ensemble import EnsemblePathManager
-    from views_pipeline_core.managers.ensemble.sampled_forecast_publisher import (
-        publish_sampled_forecast,
-    )
-    from views_pipeline_core.modules.datastore import DatastoreModule
+        if not args.publish:
+            print()
+            print("DRY RUN — nothing was sent and no store was constructed.")
+            print("Every check above passed. Re-run with --publish to upload.")
+            return 0
 
-    config = PredictionStoreConfig.from_environment()
-    path_manager = EnsemblePathManager(ensemble_name_or_path=args.ensemble, validate=False)
-    datastore = DatastoreModule(
-        appwrite_file_manager_config=config.to_appwrite_config(path_manager)
-    )
+        # Only now is a credential touched. `from_environment()` fails loud and names the
+        # missing variable; nothing here re-implements that check or defaults around it.
+        from views_pipeline_core.configs.prediction_store import PredictionStoreConfig
+        from views_pipeline_core.managers.ensemble import EnsemblePathManager
+        from views_pipeline_core.modules.datastore import DatastoreModule
 
-    if selected != TARGETS:
-        print(f"\n⚠️  RESUMING — uploading only {list(selected)}; "
-              f"{[t for t in TARGETS if t not in selected]} already committed or skipped.")
-    for target in selected:
-        print(f"\npublishing {target} …")
-        manifest = publish_sampled_forecast(
-            datastore,
-            frames[target],
-            ensemble_name=args.ensemble,
-            internal_target=target,
-            run_id=run_id,
-            level=args.level,
-            reconciled=reconciled,
+        config = PredictionStoreConfig.from_environment()
+        path_manager = EnsemblePathManager(ensemble_name_or_path=args.ensemble, validate=False)
+        datastore = DatastoreModule(
+            appwrite_file_manager_config=config.to_appwrite_config(path_manager)
         )
-        print(f"  manifest: {manifest}")
+
+        if selected != TARGETS:
+            print(f"\n⚠️  RESUMING — uploading only {list(selected)}; "
+                  f"{[t for t in TARGETS if t not in selected]} already committed or skipped.")
+        for target in selected:
+            print(f"\npublishing {target} …")
+            manifest = compressed_shelf_files.upload_target(datastore, staged[target])
+            print(f"  manifest: {manifest}")
 
     print(f"\n{len(selected)} of {len(TARGETS)} targets published under run_id {run_id}, "
           f"stamped views-pipeline-core {stamped}.")
