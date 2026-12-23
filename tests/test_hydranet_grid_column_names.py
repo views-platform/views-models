@@ -80,14 +80,21 @@ def test_the_agreed_name_is_one_the_factory_actually_emits():
     Pinned against a delivered raw pull when one is on disk. ⚠️ It SKIPS when none is, rather
     than passing: a check that cannot see its subject must not report success (ADR-025).
     """
-    pulls = sorted(glob.glob(str(REPO / "models" / "*" / "data" / "raw" / "*datafactory_df.parquet")))
+    # Only a HydraNet's own pull is the subject. Any model's pull was read before, so a
+    # country-level model's pull (ashen_condor, index month_id/country_id) sorted first and
+    # failed this test on a machine that had run it, though no HydraNet was wrong.
+    names = _hydranets()
+    pulls = sorted(
+        p
+        for n in names
+        for p in glob.glob(str(REPO / "models" / n / "data" / "raw" / "*datafactory_df.parquet"))
+    )
     if not pulls:
-        pytest.skip("no delivered raw pull on disk to compare against")
+        pytest.skip("no HydraNet's delivered raw pull on disk to compare against")
 
     import pandas as pd
 
     index_names = list(pd.read_parquet(pulls[0]).index.names)
-    names = _hydranets()
     declared = _load(REPO / "models" / names[0] / "configs" / "config_hyperparameters.py",
                      "get_hp_config")["index_names"]
     assert list(declared) == index_names, (
