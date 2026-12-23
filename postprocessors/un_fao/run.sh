@@ -114,7 +114,15 @@ POSTPROCESSOR_ENV_NAME="views-postprocessing"
 #
 #        python -c "import views_postprocessing, pathlib; \
 #          print((pathlib.Path(views_postprocessing.__file__).parent / 'data/gaul_lookup_exceptions.csv').read_text())"
-VIEWS_POSTPROCESSING_PIN="1.5.2"
+#   7. Moved to 1.6.0 on 2026-12-23 (views-datafactory#841, plan step 8; the maintainer's
+#      word that every part uses the newest version it can). 1.6.0 uploads two more files
+#      beside the per-cell history: recorded deaths per country and per province, copied
+#      from the data factory's reference set (views-postprocessing#384). It refuses before
+#      any upload when the history does not end at the store's last complete month, when
+#      the store's files name different builds, or when the tables are incomplete. It
+#      needs views-pipeline-core >=3.7.0. The GAUL exception lookup of item 6 is
+#      unchanged from 1.5.2 (no difference in data/gaul_lookup_exceptions.csv).
+VIEWS_POSTPROCESSING_PIN="1.6.0"
 
 script_path=$(dirname "$(realpath "$0")")
 # shellcheck source=../../tools/launcher/postprocessor.sh
