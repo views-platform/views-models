@@ -693,6 +693,19 @@ def test_a_package_is_declared_the_same_way_everywhere():
                                "({calm,keen,mellow,nimble,quiet}_{counter,ranker}): the "
                                "ranker's raw-score emit and its 'score' label, its log-gain body and "
                                "loss_normalization",
+            #: An EXACT pin, not a floor, and the only one: the ten #825 lognormal-experiment
+            #: models. Both arms must install the same release, or the contrast measures the
+            #: release as well as the body. They cannot nest with the two ranges above (no version
+            #: is in both), which is why they install into their own prefix,
+            #: envs/views-hydranet-0.3 (tests/test_environment_sharing.py, C-115).
+            "==0.3.0": "the ten #825 lognormal-experiment models "
+                       "({calm,keen,mellow,nimble,quiet}_{binomial,lognormal}): 0.3.0 is the first "
+                       "release with nll_softplus_lognormal, and the control must match it",
+            #: The two #828 hurdle-experiment models, likewise exact and in their own prefix,
+            #: envs/views-hydranet-0.3.1.
+            "==0.3.1": "the three #828 hurdle-experiment models (tidal_lantern, copper_kettle, russet_lynx): "
+                       "0.3.1 changes frozen-model training and the zero-truncated NB, and the "
+                       "control must match it",
         },
     }
 

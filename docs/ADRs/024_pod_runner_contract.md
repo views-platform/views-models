@@ -84,7 +84,20 @@ comment would not survive the next edit; the rule has to be able to fail a build
 
 ---
 
-## Consequences
+### 4. A runner installs the library release the model itself declares (added 2026-12-21, #825).
+
+`pod_run_model.sh` reads the `views-hydranet` line of `models/<model>/requirements.txt` and installs
+exactly that. It does not carry a pin of its own. Before #825 it installed one fixed 0.1.x range
+for every model, so a model asking for another release (the ten lognormal-experiment models ask
+`==0.3.0`) would have trained on the wrong one. Three rules follow, and each has a test:
+
+- **A reused venv is checked against the model's requirement before anything trains**
+  (`stage verify_hydranet_version`). One pod can run several models, and the venv is built once.
+- **A model whose release cannot share a conda prefix gets its own** (`envs/views-hydranet-0.3`
+  for the #825 models; the rest ask `<0.2.0`). C-115 already forbids one prefix holding both.
+- **CI constructs each model with the release it declares**: one step per declared release in
+  `roster_configs_load.yml`, the install before pytest in the same step.
+
 
 **Positive.** A consumer can read `STATUS` without knowing which script wrote it. A fourth runner
 has three concrete things to honour rather than two existing scripts to reverse-engineer, and the
@@ -105,6 +118,10 @@ cannot fix.
 ---
 
 ## Validation & Monitoring
+
+- §4: `tests/test_config_keys_reach_the_pinned_library.py::test_the_runner_reads_every_hydranet_models_own_pin`,
+  `tests/test_pod_run_model_installs_the_declared_hydranet.py`, and
+  `tests/test_roster_configs_load.py::test_every_declared_release_is_loaded_in_ci`.
 
 - §1: `tests/test_darts_calibration_runner.py::test_only_a_finished_run_writes_OK_to_status` —
   asserts exactly one bare `OK`, that it follows `stage verify_parquet`, and that the preflight

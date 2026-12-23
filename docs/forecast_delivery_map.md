@@ -166,9 +166,9 @@ contract-reading consumers.** The ADRs are written for that **target** state. Th
   `configs/config_deployment.py` → `deployment_status`, and every reader translates it by the §3
   map (`shadow`/`baseline` → `candidate`, `deprecated` → `retired`, `deployed` → R2). They move
   when views-stepshifter#103 publishes on ≥3.2.0.
-  *(Measured 2026-12-12 on a clean checkout: **166 `candidate`, 3 `retired`, 0 `graduate`** across
-  169 `config_maturity.py` files; **37 `shadow`, 1 `deprecated`** across 38 `config_deployment.py`
-  files — 207 files in all. Also on 2026-11-12: the ten views-models#729 ranking-objective
+  *(Measured 2026-12-23 on a clean checkout: **179 `candidate`, 3 `retired`, 0 `graduate`** across
+  182 `config_maturity.py` files; **37 `shadow`, 1 `deprecated`** across 38 `config_deployment.py`
+  files — 220 files in all. Also on 2026-11-12: the ten views-models#729 ranking-objective
   arms, `{calm,keen,mellow,nimble,quiet}_{counter,sorter}` (the `*_sorter` arms were renamed `*_ranker` on 2026-12-02), +10 files, all candidate. One movement on 2026-11-12: the eleven views-baseline comparison models
   of views-models#717/#730/#731 — eight `MatryoshkaConflictology` doll arms (`nested_burlap`,
   `{lone,local,civic,global,mapless,stateless,distant}_burlap`) and three `PooledConflictology`
@@ -184,7 +184,12 @@ contract-reading consumers.** The ADRs are written for that **target** state. Th
   views-markov's first model (views-models#801), +1 file, candidate; then #801's rerun request,
   `thick_whale` (views-markov, glm learner) and the data-factory baselines `fast_cheetah` and
   `high_roller`, +3 files, all candidate. One movement on 2026-12-12: `fast_cheetah` and `high_roller` removed,
-  because they duplicated existing baselines (−2 files). Nothing else changed.
+  because they duplicated existing baselines (−2 files). One movement on 2026-12-21: the ten
+  lognormal-experiment models of views-models#825, `{calm,keen,mellow,nimble,quiet}_{binomial,lognormal}`,
+  copies of `violet_visitor` (+10 files, all candidate). One movement on 2026-12-22: the two
+  hurdle-experiment models of views-models#828, `tidal_lantern` and `copper_kettle`, copies of
+  `calm_binomial` (+2 files, all candidate). One movement on 2026-12-23: `russet_lynx`, #828's
+  lognormal arm, a copy of `copper_kettle` (+1 file, candidate). Nothing else changed.
   Previously 2026-11-02: 118 candidate, 3 retired, 0 graduate across 121 config_maturity.py
   files — 159 in all, after EXP-02's four arms (views-models#685).
   Previously 2026-10-27: 114 candidate, 3 retired, 0 graduate across 117 config_maturity.py

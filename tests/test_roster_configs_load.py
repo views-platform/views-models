@@ -21,9 +21,15 @@ when someone tried to launch a model.
 from __future__ import annotations
 
 import importlib.util
+import shlex
+from importlib.metadata import version as installed_version
 from pathlib import Path
 
 import pytest
+import yaml
+from packaging.requirements import Requirement
+from packaging.specifiers import SpecifierSet
+from packaging.version import Version
 
 # One declaration of the roster, not three. `rusty_bucket`'s modelset was reordered precisely so
 # that the two existing declarations could not drift apart; this file must not become a third.
@@ -68,16 +74,46 @@ NB_CONTROL_SEEDS = tuple(
     for family in ("lander", "orbiter")
 )
 
+#: The lognormal experiment (views-models#825): five `*_binomial` controls (`nll_softplus_nb`) and
+#: five `*_lognormal` arms (`nll_softplus_lognormal`), seeds 42-46, copies of violet_visitor. They
+#: are the first tracked configs that ask for a DIFFERENT views-hydranet (==0.3.0) than the rest
+#: (<0.2.0), and 0.1.x refuses the lognormal body. So each model is constructed by the release it
+#: declares, and CI installs one release per step: see `test_every_declared_release_is_loaded_in_ci`.
+LOGNORMAL_EXPERIMENT = tuple(
+    f"{seed_name}_{arm}"
+    for seed_name in ("calm", "keen", "mellow", "nimble", "quiet")
+    for arm in ("binomial", "lognormal")
+)
+
+#: The hurdle experiment (views-models#828; views-hydranet epic #832): arm H `tidal_lantern`
+#: (`nll_softplus_truncated_nb`, the zero-truncated NB) and arm N `copper_kettle` (`nll_softplus_nb`),
+#: seed 42, copies of calm_binomial. Both ask views-hydranet==0.3.1, a third declared release, so CI
+#: has a third step. Their names follow the README rule and say nothing about the arm.
+#: 2026-12-23: arm L `russet_lynx` (`nll_softplus_lognormal`) joins, a copy of copper_kettle on 0.3.1.
+HURDLE_EXPERIMENT = ("tidal_lantern", "copper_kettle", "russet_lynx")
+
 TRACKED_MODELS = (
     list(ROSTER_MODELS)
     + list(EXPERIMENT_ARMS)
     + list(SEED_REPLICATES)
     + list(RANKING_PAIR)
     + list(NB_CONTROL_SEEDS)
+    + list(LOGNORMAL_EXPERIMENT)
+    + list(HURDLE_EXPERIMENT)
 )
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 MODELS_DIR = REPO_ROOT / "models"
+WORKFLOW = REPO_ROOT / ".github" / "workflows" / "roster_configs_load.yml"
+
+
+def _declared_hydranet(model: str) -> SpecifierSet:
+    """The views-hydranet range the model's own requirements.txt asks for. Parsed, not grepped."""
+    for raw in (MODELS_DIR / model / "requirements.txt").read_text(encoding="utf-8").splitlines():
+        line = raw.split("#", 1)[0].strip()
+        if line and Requirement(line).name == "views-hydranet":
+            return Requirement(line).specifier
+    raise AssertionError(f"models/{model}/requirements.txt declares no views-hydranet")
 
 
 
@@ -106,6 +142,15 @@ def test_the_tracked_config_can_be_constructed(model):
     """The whole test. If it raises, that model cannot be run — whatever else is green."""
     pytest.importorskip("views_hydranet")
     from views_hydranet.utils.config_initializer import ConfigInitializer
+
+    # A model is constructed by the release it asks for, not by whichever one this run has.
+    # The step of the CI job that installs a matching release constructs it; the guard
+    # `test_every_declared_release_is_loaded_in_ci` keeps such a step in existence (#825).
+    installed = Version(installed_version("views-hydranet"))
+    declared = _declared_hydranet(model)
+    # prereleases=True: the same rule as the pod runner's own check (stage verify_hydranet_version).
+    if not declared.contains(installed, prereleases=True):
+        pytest.skip(f"{model} asks views-hydranet{declared}; this run has {installed}")
 
     try:
         ConfigInitializer(_assemble(model)).get_config()
@@ -185,7 +230,7 @@ def test_every_category_of_tracked_config_is_in_scope(func):
     """
     declared = (
         set(ROSTER_MODELS) | set(EXPERIMENT_ARMS) | set(SEED_REPLICATES) | set(RANKING_PAIR)
-        | set(NB_CONTROL_SEEDS)
+        | set(NB_CONTROL_SEEDS) | set(LOGNORMAL_EXPERIMENT) | set(HURDLE_EXPERIMENT)
     )
     scope = _parametrized_scope(func)
     assert scope == declared, (
@@ -226,4 +271,57 @@ def test_every_hydranet_in_the_repository_is_tracked():
     assert not untracked, (
         f"these HydraNet models are in no declaration, so no test constructs their config: "
         f"{sorted(untracked)}. Add each to the list it belongs to."
+    )
+
+
+def _ci_steps_that_load_configs() -> list[set[Version]]:
+    """For each workflow step that runs this file: the views-hydranet releases it installs.
+
+    Read from the parsed workflow, token by token, not by searching the file's text: a comment
+    naming a release must not count as installing it.
+    """
+    workflow = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
+    loading = []
+    for job in workflow["jobs"].values():
+        for step in job.get("steps", []):
+            tokens = shlex.split(step.get("run") or "", comments=True)
+            if "tests/test_roster_configs_load.py" not in tokens:
+                continue
+            name = step.get("name", "?")
+            pins = [i for i, t in enumerate(tokens) if t.startswith("views-hydranet==")]
+            # Each of these left the job green with ten models unconstructed (guard audit, #825):
+            # a skipped step, a swallowed failure, a narrowed selection, and pytest running
+            # before the install, against the release the PREVIOUS step left behind.
+            assert "if" not in step, f"step {name!r} is conditional"
+            assert not {"||", "-k", "--deselect"} & set(tokens), f"step {name!r} narrows or masks the run"
+            assert pins and max(pins) < tokens.index("pytest"), (
+                f"step {name!r} must install views-hydranet before it runs pytest"
+            )
+            loading.append({
+                Version(t.split("==", 1)[1]) for t in tokens if t.startswith("views-hydranet==")
+            })
+    return loading
+
+
+def test_every_declared_release_is_loaded_in_ci():
+    """A model skipped for its release must be constructed by another CI step, or by none.
+
+    The construction test skips a model whose declared views-hydranet does not contain the
+    installed one (#825). That is only safe while CI has a step that installs a release the
+    model accepts AND runs this file in the same step. Without this guard, deleting that step
+    would turn the ten #825 constructions into ten skips and leave the job green.
+    """
+    steps = _ci_steps_that_load_configs()
+    assert steps and all(steps), (
+        f"{WORKFLOW.name}: expected every step that runs this file to install views-hydranet==X "
+        f"in the same step; found {steps}"
+    )
+    unloaded = {
+        model: str(_declared_hydranet(model))
+        for model in TRACKED_MODELS
+        if not any(release in _declared_hydranet(model) for step in steps for release in step)
+    }
+    assert not unloaded, (
+        f"no step of {WORKFLOW.name} installs a views-hydranet these models accept, so CI "
+        f"never constructs them: {unloaded}"
     )

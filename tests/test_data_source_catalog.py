@@ -115,4 +115,9 @@ def test_the_split_is_what_the_catalog_says():
     # 108 -> 111 on 2026-12-11: thick_whale, fast_cheetah and high_roller (#801's rerun).
     # 111 -> 109 on 2026-12-12: fast_cheetah and high_roller removed; they duplicated existing
     # baselines, and the *_condor models are #801's comparison.
-    assert dict(counts) == {VIEWSER: 77, DATAFACTORY: 109, SYNTHETIC: 6}, dict(counts)
+    # 109 -> 119 on 2026-12-21: the ten lognormal-experiment models of #825
+    # (`{calm,keen,mellow,nimble,quiet}_{binomial,lognormal}`), copies of violet_visitor.
+    # 119 -> 121 on 2026-12-22: the two hurdle-experiment models of #828 (tidal_lantern,
+    # copper_kettle), copies of calm_binomial.
+    # 121 -> 122 on 2026-12-23: russet_lynx, #828's lognormal arm on 0.3.1, a copy of copper_kettle.
+    assert dict(counts) == {VIEWSER: 77, DATAFACTORY: 122, SYNTHETIC: 6}, dict(counts)

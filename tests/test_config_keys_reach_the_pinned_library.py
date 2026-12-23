@@ -1,7 +1,8 @@
 """A config key the pinned library does not have is accepted, ignored, and paid for.
 
-`tools/podrun/pod_run_model.sh` installs `views-hydranet` FROM PyPI under a range pin, and
-clones views-models at `-b development`. So the config a rented pod trains is whatever is on
+`tools/podrun/pod_run_model.sh` installs `views-hydranet` FROM PyPI under the range the
+model's own `requirements.txt` declares (since #825; before that, one fixed range for every
+model), and clones views-models at `-b development`. So the config a rented pod trains is whatever is on
 `development`, resolved against whatever that range admits. Those two facts combine badly:
 
   - `HydraNetConfig` sets `extra="allow"`, and its `reject_near_miss_keys` only refuses
@@ -12,8 +13,8 @@ clones views-models at `-b development`. So the config a rented pod trains is wh
     byte-identical to the model it was supposed to be contrasted against. A ~$2.25 arm
     produces a confounded "null" that reads as a real negative result (C-324 / C-331).
 
-This file is the loud failure that case otherwise lacks. It PARSES the pin out of the runner
-and never writes to it: `pod_run_model.sh` is production infrastructure, and raising a floor
+This file is the loud failure that case otherwise lacks. It reads each model's pin the way the
+runner does — by EXECUTING the runner's own extraction line — and never writes to the runner: `pod_run_model.sh` is production infrastructure, and raising a floor
 there is an operator decision, not a side effect of a test run.
 
 **It is live but quiet today**, which is the correct resting state and is asserted below
@@ -22,6 +23,7 @@ a guard that cannot fire (C-159/C-160).
 """
 
 import re
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -55,31 +57,55 @@ KEY_REQUIRES: dict[str, tuple[int, int, int]] = {
 EXPECTED_UNUSED = frozenset({"body_nll_denominator"})
 
 
-def _pinned_specifier() -> str:
-    """The `views-hydranet` requirement specifier the runner installs, verbatim."""
+def _runner_extraction_line() -> str:
+    """The runner's own line that reads a model's views-hydranet requirement, verbatim.
+
+    It reads `$MODEL_REQUIREMENTS`, which this file sets itself, so the runner's own
+    assignment of that variable is pinned too: pointed at any other file, every model would
+    get that file's range and this test would still pass (guard audit, #825).
+    """
     text = RUNNER.read_text(encoding="utf-8")
-    # A requirement, not prose: the name must be followed by a version operator. An earlier
-    # version of this matched any quoted string starting "views-hydranet" and picked up a
-    # COMMENT ("views-hydranet rebuilds the model from that sidecar..."), which made the
-    # duplicate check below fire on a file with exactly one pin.
-    matches = re.findall(
-        r'"(views-hydranet(?:\[[^\]]*\])?\s*(?:~=|==|>=|>|<=|<)[^"]*)"', text
+    assignments = [line.strip() for line in text.splitlines() if line.strip().startswith("MODEL_REQUIREMENTS=")]
+    assert assignments == ['MODEL_REQUIREMENTS="$REPO/models/$MODEL/requirements.txt"'], assignments
+    lines = [
+        line.strip() for line in RUNNER.read_text(encoding="utf-8").splitlines()
+        if line.strip().startswith("HYDRANET_SPEC=$(")
+    ]
+    assert len(lines) == 1, (
+        f"expected exactly one `HYDRANET_SPEC=$(` line in {RUNNER.relative_to(REPO_ROOT)}, found "
+        f"{len(lines)}. The install no longer reads the model's requirements the way this file "
+        f"knows how to check, so it must fail rather than report a clean result (C-160)."
     )
-    assert matches, (
-        f"no quoted views-hydranet requirement found in {RUNNER.relative_to(REPO_ROOT)}. "
-        f"The pin moved or the install line was rewritten — this file cannot answer its "
-        f"question without it, and must fail rather than report a clean result (C-160)."
+    return lines[0]
+
+
+def _pinned_specifier(model: str) -> str:
+    """The `views-hydranet` requirement the runner installs for `model`, by running its line."""
+    requirements = REPO_ROOT / "models" / model / "requirements.txt"
+    out = subprocess.run(
+        ["bash", "-c", _runner_extraction_line() + '\nprintf "%s" "$HYDRANET_SPEC"'],
+        env={"MODEL_REQUIREMENTS": str(requirements), "PATH": "/usr/bin:/bin"},
+        capture_output=True, text=True, check=True,
+    ).stdout
+    assert out.startswith("views-hydranet"), f"the runner read {out!r} for {model}"
+    return out
+
+
+def _hydranet_models() -> list[str]:
+    return sorted(
+        d.name for d in ALL_MODEL_DIRS
+        if (d / "configs" / "config_meta.py").is_file()
+        and '"algorithm": "HydraNet"' in (d / "configs" / "config_meta.py").read_text(encoding="utf-8")
     )
-    assert len(set(matches)) == 1, (
-        f"{RUNNER.relative_to(REPO_ROOT)} names views-hydranet more than once with different "
-        f"specifiers: {sorted(set(matches))}. Which one a pod resolves then depends on order."
-    )
-    return matches[0]
 
 
 def _floor_and_ceiling(spec: str) -> tuple[tuple[int, ...], tuple[int, ...] | None]:
     """Lowest version the specifier admits, and the exclusive upper bound if it has one."""
     body = spec[len("views-hydranet"):].strip()
+    exact = re.fullmatch(r"==\s*(\d+)\.(\d+)\.(\d+)", body)
+    if exact:
+        major, minor, patch = (int(g) for g in exact.groups())
+        return (major, minor, patch), (major, minor, patch + 1)
     compatible = re.fullmatch(r"~=\s*(\d+)\.(\d+)\.(\d+)", body)
     if compatible:
         major, minor, patch = (int(g) for g in compatible.groups())
@@ -115,12 +141,29 @@ def _models_setting(key: str) -> list[str]:
     return sorted(out)
 
 
-def test_the_runner_pin_is_readable():
-    """Read it once, loudly. Everything below is vacuous if this cannot be parsed."""
-    spec = _pinned_specifier()
-    floor, ceiling = _floor_and_ceiling(spec)
-    assert floor >= (0, 1, 0), f"implausible floor {floor} parsed out of {spec!r}"
-    assert ceiling is None or ceiling > floor, f"{spec!r} admits no version at all"
+def test_the_runner_reads_every_hydranet_models_own_pin():
+    """Read every pin once, loudly. Everything below is vacuous if one cannot be read.
+
+    The runner's extraction line is executed against each HydraNet model's requirements.txt,
+    and what it returns must be that file's own declaration. A fixed pin left in the runner
+    would make this file check the wrong thing for every model that declares another (#825).
+    """
+    text = RUNNER.read_text(encoding="utf-8")
+    fixed = re.findall(r'"(views-hydranet(?:\[[^\]]*\])?\s*(?:~=|==|>=|>|<=|<)[^"]*)"', text)
+    assert not fixed, f"the runner names a fixed views-hydranet pin again: {fixed}"
+    models = _hydranet_models()
+    assert len(models) >= 30, f"only {len(models)} HydraNet models found; the discovery is broken"
+    for model in models:
+        spec = _pinned_specifier(model)
+        declared = [
+            line.split("#", 1)[0].replace(" ", "")
+            for line in (REPO_ROOT / "models" / model / "requirements.txt").read_text().splitlines()
+            if line.strip().startswith("views-hydranet")
+        ]
+        assert [spec] == declared, f"{model}: the runner reads {spec!r}, the file declares {declared}"
+        floor, ceiling = _floor_and_ceiling(spec)
+        assert floor >= (0, 1, 0), f"implausible floor {floor} parsed out of {spec!r}"
+        assert ceiling is None or ceiling > floor, f"{spec!r} admits no version at all"
 
 
 @pytest.mark.parametrize("key", sorted(KEY_REQUIRES))
@@ -135,7 +178,11 @@ def test_a_key_the_pin_cannot_reach_is_refused(key):
     if not users:
         pytest.skip(f"no config sets {key!r}")
     required = KEY_REQUIRES[key]
-    spec = _pinned_specifier()
+    for model in users:
+        _assert_pin_reaches(key, required, [model], _pinned_specifier(model))
+
+
+def _assert_pin_reaches(key, required, users, spec):
     floor, ceiling = _floor_and_ceiling(spec)
     assert ceiling is None or required < _pad(ceiling), (
         f"{users} set {key!r}, which views-hydranet implements from "

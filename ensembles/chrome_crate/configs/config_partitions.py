@@ -1,6 +1,6 @@
 # Last complete month of UCDP data, as the views-datafactory store declares it.
 # Written by `python -m tools.partitions.forecast_month`. Do not edit by hand.
-LAST_COMPLETE_MONTH = 562
+LAST_COMPLETE_MONTH = 563
 
 
 
