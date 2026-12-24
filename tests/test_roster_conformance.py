@@ -338,6 +338,15 @@ CONTROL_LIBRARY_MOVED = {
     ("amber_kestrel", "requirements.txt"): "views-hydranet>=0.1.11,<0.2.0",
 }
 
+#: The same move, for run.sh: violet_visitor's launcher points at envs/views-hydranet-0.3.1 from
+#: 2026-12-24 (the maintainer allowed that one-line change). Only the environment line is
+#: exempt, and it is pinned to amber_kestrel's own; the rest of run.sh is still compared byte
+#: for byte (the hydranet session's condition).
+CONTROL_ENV_LINE_MOVED = {
+    "amber_kestrel": 'env_path="$project_path/envs/views-hydranet"',
+}
+_ENV_LINE = re.compile(r'^env_path=.*$', re.M)
+
 #: Keys an arm's `config_meta` may differ from its control's on. `name` is the model's
 #: identity; everything else — level, algorithm, targets, evaluation profile — is the
 #: experimental setting and must match. `evaluation_profile` is the one that matters:
@@ -1125,6 +1134,14 @@ class TestExperimentArmConformance:
         # a second difference on the same line is still caught.
         paired_text = paired_path.read_text(encoding="utf-8").replace(paired, control)
         control_text = control_path.read_text(encoding="utf-8")
+        if filename == "run.sh" and paired in CONTROL_ENV_LINE_MOVED:
+            own = CONTROL_ENV_LINE_MOVED[paired]
+            assert own in paired_text.splitlines(), (
+                f"{paired}'s run.sh must keep `{own}`: its control {control} moved environment "
+                f"after the comparison finished (see CONTROL_ENV_LINE_MOVED)."
+            )
+            paired_text = _ENV_LINE.sub("env_path=<exempt>", paired_text)
+            control_text = _ENV_LINE.sub("env_path=<exempt>", control_text)
         if paired_text == control_text:
             return
         diff = "\n".join(

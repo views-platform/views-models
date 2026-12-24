@@ -705,7 +705,8 @@ def test_a_package_is_declared_the_same_way_everywhere():
             #: envs/views-hydranet-0.3.1.
             "==0.3.1": "the three #828 hurdle-experiment models (tidal_lantern, copper_kettle, russet_lynx): "
                        "0.3.1 changes frozen-model training and the zero-truncated NB, and the "
-                       "control must match it",
+                       "control must match it; and since 2026-12-24 the eight FAO delivery models, "
+                       "which the maintainer moved to the newest release (views-datafactory#841)",
         },
     }
 

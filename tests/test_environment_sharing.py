@@ -284,7 +284,9 @@ def test_environment_sharing_is_recorded_not_discovered():
         # between seeds it would land inside the variance being bought (C-116).
         #: 27 -> 37 on 2026-11-12: the ten #729 arms. Each inherits what its 36 co-tenants
         #: install (C-116).
-        "views-hydranet": 37,
+        #: 37 -> 29 on 2026-12-24: the eight FAO models moved to envs/views-hydranet-0.3.1
+        #: (views-datafactory#841; the maintainer's decision to train them on 0.3.1).
+        "views-hydranet": 29,
         # 7 -> 6: fake_model (a views-stepshifter tenant) deleted in the same cleanup.
         "views-stepshifter": 6,
         # 1 -> 2: un_crafd joined un_fao in this prefix (#333). Both install the same
@@ -309,7 +311,11 @@ def test_environment_sharing_is_recorded_not_discovered():
         # envs/views-hydranet-0.3 (==0.3.0) can hold beside its tenants (C-115). Both arms share
         # it, so control and treatment install the same code (C-116).
         # 2 -> 3 on 2026-12-23: russet_lynx, the lognormal arm of #828.
-        "views-hydranet-0.3.1": 3,
+        # 3 -> 11 on 2026-12-24: the eight FAO models (purple_alien, violet_visitor, pink_pirate,
+        # blue_stranger, bold_comet, bright_starship, heavy_freighter, blazing_meteor), moved to
+        # ==0.3.1 for the December 2026 delivery (views-datafactory#841). The maintainer allowed
+        # the one-line env_path change in their run.sh the same day.
+        "views-hydranet-0.3.1": 11,
         "views-graphdb": 1,
         #: `views-seldon: 1` and `views-faoapi: 1` REMOVED 2026-11-29 (#284) with
         #: `apis/seldon_api/` and `apis/un_fao/`. Each prefix had exactly one tenant — the
