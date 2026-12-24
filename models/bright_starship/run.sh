@@ -16,7 +16,7 @@ fi
 
 script_path=$(dirname "$(realpath $0)")
 project_path="$( cd "$script_path/../../" >/dev/null 2>&1 && pwd )"
-env_path="$project_path/envs/views-hydranet"
+env_path="$project_path/envs/views-hydranet-0.3.1"
 
 eval "$(conda shell.bash hook)"
 
