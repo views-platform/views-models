@@ -1,2 +1,4 @@
-views-hydranet>=0.1.11,<0.2.0
+# views-datafactory#841: the December 2026 FAO delivery trains on views-hydranet 0.3.1, the newest
+# release (the maintainer's decision, 2026-12-24). EXACTLY 0.3.1 in all eight FAO models.
+views-hydranet==0.3.1
 views-datafactory>=1.24.0,<2.0.0
