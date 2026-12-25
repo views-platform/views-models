@@ -122,7 +122,12 @@ POSTPROCESSOR_ENV_NAME="views-postprocessing"
 #      the store's files name different builds, or when the tables are incomplete. It
 #      needs views-pipeline-core >=3.7.0. The GAUL exception lookup of item 6 is
 #      unchanged from 1.5.2 (no difference in data/gaul_lookup_exceptions.csv).
-VIEWS_POSTPROCESSING_PIN="1.6.0"
+#   8. Moved to 1.6.1 for the December 2026 delivery (the maintainer's decision of
+#      2026-12-26, relayed by the views-datafactory session). As described to this repo,
+#      1.6.1 uploads the history before the forecast. NOT VERIFIED HERE: the release did not
+#      exist when this line was written. Before merging, confirm the tag exists and read its
+#      release notes.
+VIEWS_POSTPROCESSING_PIN="1.6.1"
 
 script_path=$(dirname "$(realpath "$0")")
 # shellcheck source=../../tools/launcher/postprocessor.sh
