@@ -22,9 +22,9 @@
   "steps_default": 36,
   "forecasting": {
     "last_complete_month": 563,
-    "store_build_commit": "65a6add4bca61943cc166cf4f0fce718caa3c249",
-    "store_build_tag": "v1.27.0",
+    "store_build_commit": "18ee28a6a2c29003c8f79708c1d374986c60ec06",
+    "store_build_tag": "v1.28.0",
     "store_contract_version": "1.5.0",
-    "read_at": "2026-12-24T08:15:17Z"
+    "read_at": "2026-12-25T21:20:05Z"
   }
 }
