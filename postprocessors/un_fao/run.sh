@@ -123,10 +123,14 @@ POSTPROCESSOR_ENV_NAME="views-postprocessing"
 #      needs views-pipeline-core >=3.7.0. The GAUL exception lookup of item 6 is
 #      unchanged from 1.5.2 (no difference in data/gaul_lookup_exceptions.csv).
 #   8. Moved to 1.6.1 for the December 2026 delivery (the maintainer's decision of
-#      2026-12-26, relayed by the views-datafactory session). As described to this repo,
-#      1.6.1 uploads the history before the forecast. NOT VERIFIED HERE: the release did not
-#      exist when this line was written. Before merging, confirm the tag exists and read its
-#      release notes.
+#      2026-12-26, relayed by the views-datafactory session). 1.6.1 (annotated tag on
+#      views-postprocessing main, 8110865) changes only the upload order. It uploads the
+#      country table, the admin-1 table, the per-cell history, the 108 forecast files, the
+#      sidecar, and the run manifest last. A refused upload raises one TornRunError that
+#      names every object already stored. The staged files are unchanged: byte-identical
+#      except two table file names in the per-cell file's metadata (as relayed; the diff
+#      1.6.0..1.6.1 touches contract/history_tables.py, contract/wire/sink.py,
+#      unfao/managers/unfao.py and tests). It still needs views-pipeline-core >=3.7.0,<4.0.0.
 VIEWS_POSTPROCESSING_PIN="1.6.1"
 
 script_path=$(dirname "$(realpath "$0")")
