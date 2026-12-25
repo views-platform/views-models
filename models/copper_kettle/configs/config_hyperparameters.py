@@ -49,7 +49,7 @@ def get_hp_config():
         'output_channels': 1,
         'weight_init': 'xavier_norm',
         # gated forecast (gate x body); all-cell body
-        'body': 'nll_softplus_nb',
+        'body': 'nll_exp_nb',
         # views-models#825 plan item 1 (asked by views-hydranet 2026-12-21): also write each cell's level
         # from the distribution's own mean, one npz per origin under data/generated/body_mean_*. Same in
         # both arms; it averages tensors the forecast already computes and does not change the draws.
