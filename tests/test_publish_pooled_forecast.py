@@ -472,7 +472,8 @@ def test_the_two_published_ensembles_declare_what_this_tool_reads() -> None:
     publishes changes with it. This pins what it is today, so that change is seen.
     """
     assert what_the_ensemble_declares("chrome_box") == ("pgm_cm", 1024)
-    assert what_the_ensemble_declares("rusty_bucket") == (None, 128)
+    # 128 -> 192 on 2026-12-26: rusty_bucket went from 8 to 12 members of 16 draws each.
+    assert what_the_ensemble_declares("rusty_bucket") == (None, 192)
 
 
 class _RecordingStore:
