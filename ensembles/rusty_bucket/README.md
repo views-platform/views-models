@@ -6,7 +6,7 @@ This folder contains code for the Rusty Bucket model, an ensemble machine learni
 
 | Information         | Details                        |
 |---------------------|--------------------------------|
-| **Models** | purple_alien, pink_pirate, blue_stranger, bold_comet, blazing_meteor, heavy_freighter, bright_starship, violet_visitor                  |
+| **Models** | purple_alien, pink_pirate, blue_stranger, bold_comet, blazing_meteor, heavy_freighter, bright_starship, violet_visitor, azure_drifter, crimson_rover, golden_voyager, silent_cruiser                  |
 | **Level of Analysis** | pgm            |
 | **Targets**         | lr_sb_best, lr_ns_best, lr_os_best |
 | **Aggregation**       |  concat   |
