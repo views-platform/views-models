@@ -3,6 +3,9 @@
 # Every other value is violet_visitor's. tests/test_roster_conformance.py pins that.
 
 
+# 2026-12-26, the maintainer's decision for the December FAO delivery: all 12 members forecast with
+# threshold_gate, at thresholds 0.02, 0.04, 0.08 and 0.16, three members each. This one: 0.04.
+# And 64 draws per member: 8 passes (n_posterior_samples) x 8 trajectories (n_head_samples).
 def get_hp_config():
     """
     azure_drifter — a seed replicate of violet_visitor (seed 43); violet_visitor is the HydraNet R&D reference model (pgm, datafactory; `land` since #499, `africa_me_legacy` before).
@@ -47,7 +50,7 @@ def get_hp_config():
         # #465: 0.5 fired on 3-6x too few cells (views-hydranet M75). Measured calibrated τ for
         # this model was 0.26; set BELOW it on purpose — the platform undershoots fatalities
         # even at τ=0, so lean toward firing more. A prior, not a measurement: to be swept.
-        'gate_threshold': 0.20,
+        'gate_threshold': 0.04,
         'freeze_recurrent': 'cell',
         # #484 (views-hydranet 0.1.1): a CPU device is a hard stop, not a banner. A fresh install
         # once resolved a torch this machine's driver could not run and a roster model trained
@@ -115,8 +118,8 @@ def get_hp_config():
     # of the experiment. It is pinned by the ensemble contract
     # (tests/test_ensemble_configs.py::test_declared_modelset_and_sample_counts_match_reality),
     # not by the roster foundation pins that this model is exempt from.
-    'n_posterior_samples': 4,
-    'n_head_samples': 4,
+    'n_posterior_samples': 8,
+    'n_head_samples': 8,
     'rollout_feedback': 'sample',
     'bn_recalibrate': True,
         'evaluation_mode': 'stochastic',

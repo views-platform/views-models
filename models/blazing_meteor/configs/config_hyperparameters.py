@@ -1,3 +1,6 @@
+# 2026-12-26, the maintainer's decision for the December FAO delivery: all 12 members forecast with
+# threshold_gate, at thresholds 0.02, 0.04, 0.08 and 0.16, three members each. This one: 0.04.
+# And 64 draws per member: 8 passes (n_posterior_samples) x 8 trajectories (n_head_samples).
 def get_hp_config():
     return {   'time_col': 'month_id',
         # ⛔ `priogrid_id`, not `priogrid_gid`. This is the name the data factory actually
@@ -110,7 +113,7 @@ def get_hp_config():
     'roof_ratio': 0.7,
     'min_events': 5,
     'sampling_strategy': 'threshold',
-    'n_posterior_samples': 4,
+    'n_posterior_samples': 8,
     'evaluation_mode': 'stochastic',
     'aggregate_method': 'arithmetic_mean',
     'skip_predictions_delivery': True,
@@ -128,7 +131,7 @@ def get_hp_config():
     # once resolved a torch this machine's driver could not run and a roster model trained
     # for 6 h 46 m on CPU (views-hydranet#377). CPU training is never intended here.
     'require_cuda': True,
-    'n_head_samples': 4,
+    'n_head_samples': 8,
     'body_supervision': 'all',
     'rollout_feedback': 'sample',
     'bn_recalibrate': True,
@@ -136,4 +139,4 @@ def get_hp_config():
     # #465: 0.5 fired on 3-6x too few cells (views-hydranet M75). Measured calibrated τ for
     # this model was 0.19; set BELOW it on purpose — the platform undershoots fatalities
     # even at τ=0, so lean toward firing more. A prior, not a measurement: to be swept.
-    'gate_threshold': 0.16}
+    'gate_threshold': 0.04}

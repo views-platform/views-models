@@ -24,8 +24,8 @@ def get_modelset_config():
     Since 2026-12-26 every member has the plain body nll_softplus_nb: the five mixture members
     were moved to it for the December FAO delivery (the maintainer's decision).
 
-    Every member emits D x K = 4 x 4 = 16 draws, so the pool is 12 x 16 = 192 (8 x 16 = 128
-    until 2026-12-26, when the four seed replicates of violet_visitor joined) and each
+    Every member emits D x K = 8 x 8 = 64 draws, so the pool is 12 x 64 = 768 (8 x 16 = 128
+    until 2026-12-26, when four members joined and each went from 16 to 64 draws) and each
     constituent carries equal weight (ADR-015 §2/§3, §6). That uniformity is why this swap
     could not happen until violet_visitor's sample count was settled: it emitted 8, and
     the config-time contract correctly refused the mismatch rather than pooling unequally.

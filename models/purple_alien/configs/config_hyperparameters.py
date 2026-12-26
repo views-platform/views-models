@@ -1,3 +1,6 @@
+# 2026-12-26, the maintainer's decision for the December FAO delivery: all 12 members forecast with
+# threshold_gate, at thresholds 0.02, 0.04, 0.08 and 0.16, three members each. This one: 0.04.
+# And 64 draws per member: 8 passes (n_posterior_samples) x 8 trajectories (n_head_samples).
 def get_hp_config():
     return {   'time_col': 'month_id',
         # ⛔ `priogrid_id`, not `priogrid_gid`. This is the name the data factory actually
@@ -101,7 +104,7 @@ def get_hp_config():
     'roof_ratio': 0.7,
     'min_events': 5,
     'sampling_strategy': 'threshold',
-    'n_posterior_samples': 4,
+    'n_posterior_samples': 8,
     'evaluation_mode': 'stochastic',
     'aggregate_method': 'arithmetic_mean',
     'skip_predictions_delivery': True,
@@ -112,14 +115,15 @@ def get_hp_config():
     # views-hydranet ADR-082 (from 0.1.19): refuse a forecast above this many times the
     # largest value of the target in the training months. Required; older versions ignore it.
     'max_forecast_to_training_ratio': 1000,
-    'forecast_composition': 'soft_gate',
+    'forecast_composition': 'threshold_gate',
+    'gate_threshold': 0.04,
     'freeze_multitask_balancer': True,
     'freeze_recurrent': 'cell',
     # #484 (views-hydranet 0.1.1): a CPU device is a hard stop, not a banner. A fresh install
     # once resolved a torch this machine's driver could not run and a roster model trained
     # for 6 h 46 m on CPU (views-hydranet#377). CPU training is never intended here.
     'require_cuda': True,
-    'n_head_samples': 4,
+    'n_head_samples': 8,
     'body_supervision': 'all',
     'rollout_feedback': 'sample',
     'bn_recalibrate': True,
