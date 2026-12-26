@@ -62,7 +62,8 @@ pytestmark = [pytest.mark.green]
 #     landing on real event cells) -- the old `purple_alien` configuration, now replicated.
 #   * threshold_gate ranks slightly better and predicts measurably LESS on every model. A real
 #     trade, so both compositions are carried rather than one being picked.
-#   * `heavy_freighter` keeps scheduled sampling ON deliberately: it was the only configuration
+#   * [Superseded 2026-12-26: scheduled sampling is OFF for heavy_freighter too, the maintainer's
+#     decision for the December FAO delivery.] `heavy_freighter` kept scheduled sampling ON deliberately: it was the only configuration
 #     predicting fatalities at a realistic scale, and that is the configuration that produced it.
 #     With `bright_starship` (same family, same composition, ss OFF) it is the closest thing to
 #     a controlled contrast in the design -- but NOT a one-variable pair: the seeds differ too

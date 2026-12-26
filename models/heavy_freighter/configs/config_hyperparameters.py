@@ -159,7 +159,11 @@ def get_hp_config():
     'onset_bias_init': -7.0,
     'ss_schedule': 'linear',
     'ss_warmup_lessons': 10,
-    'ss_epsilon_max': 0.5,
+    # 0.5 -> 0.0 on 2026-12-26, the maintainer's decision: scheduled sampling OFF, like the other 11
+    # FAO members. With it on, training depended on the gate threshold (views-hydranet 0.3.1
+    # training_engine.py:826-834), and the views-hydranet ledger of 2026-08-21 found ss 0.5 lowered AP.
+    # 0 switches it off even with ss_schedule set (config_initializer.py:1321).
+    'ss_epsilon_max': 0.0,
     # A run-time budget, not a model choice. 300 is production (#463). It was dropped to
     # 40 for the #499 integration pass at global land (2026-09-19) and restored here for
     # the #505 calibration run — this is the PR that #499 said was owed.
