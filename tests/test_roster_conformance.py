@@ -70,12 +70,16 @@ pytestmark = [pytest.mark.green]
 #
 # What is NOT evidenced and is assumed: the 5/3 family split, the specific seeds, and that eight
 # distinct trainings beat fewer models carrying more compositions.
+# 2026-12-26: the five mixture members (purple_alien, pink_pirate, blue_stranger, bold_comet,
+# blazing_meteor) moved to the plain body nll_softplus_nb for the December FAO delivery (the
+# maintainer's decision; the mixture has never run on views-hydranet 0.3.1). Names, seeds, dropout
+# and gate settings are unchanged. The family tables above are the record of earlier designs.
 ROSTER = {
-    "purple_alien":    ("nll_softplus_mixture_nb", "soft_gate", None, 44),
-    "pink_pirate":     ("nll_softplus_mixture_nb", "soft_gate", None, 42),
-    "blue_stranger":   ("nll_softplus_mixture_nb", "soft_gate", None, 43),
-    "bold_comet":      ("nll_softplus_mixture_nb", "threshold_gate", 0.14, 45),
-    "blazing_meteor":  ("nll_softplus_mixture_nb", "threshold_gate", 0.16, 46),
+    "purple_alien":    ("nll_softplus_nb", "soft_gate", None, 44),
+    "pink_pirate":     ("nll_softplus_nb", "soft_gate", None, 42),
+    "blue_stranger":   ("nll_softplus_nb", "soft_gate", None, 43),
+    "bold_comet":      ("nll_softplus_nb", "threshold_gate", 0.14, 45),
+    "blazing_meteor":  ("nll_softplus_nb", "threshold_gate", 0.16, 46),
     "heavy_freighter": ("nll_softplus_nb", "soft_gate", None, 47),
     "bright_starship": ("nll_softplus_nb", "soft_gate", None, 43),
     "violet_visitor":  ("nll_softplus_nb", "threshold_gate", 0.20, 42),

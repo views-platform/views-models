@@ -21,6 +21,9 @@ def get_modelset_config():
     machinery at the right shape while the real models were built (#146). They have done
     that job.
 
+    Since 2026-12-26 every member has the plain body nll_softplus_nb: the five mixture members
+    were moved to it for the December FAO delivery (the maintainer's decision).
+
     Every member emits D x K = 4 x 4 = 16 draws, so the pool is 12 x 16 = 192 (8 x 16 = 128
     until 2026-12-26, when the four seed replicates of violet_visitor joined) and each
     constituent carries equal weight (ADR-015 §2/§3, §6). That uniformity is why this swap

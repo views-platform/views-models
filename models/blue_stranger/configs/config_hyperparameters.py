@@ -115,7 +115,10 @@ def get_hp_config():
     'evaluation_mode': 'stochastic',
     'aggregate_method': 'arithmetic_mean',
     'skip_predictions_delivery': True,
-    'body': 'nll_softplus_mixture_nb',
+    # 2026-12-26: the plain NB body, not the mixture (nll_softplus_mixture_nb). The maintainer's decision
+    # for the December FAO delivery: all 12 members on the body that has run end to end on
+    # views-hydranet 0.3.1; the mixture has never run on it.
+    'body': 'nll_softplus_nb',
     # views-hydranet ADR-082 (from 0.1.19): refuse a forecast above this many times the
     # largest value of the target in the training months. Required; older versions ignore it.
     'max_forecast_to_training_ratio': 1000,
