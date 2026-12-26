@@ -79,6 +79,14 @@ ROSTER = {
     "heavy_freighter": ("nll_softplus_nb", "soft_gate", None, 47),
     "bright_starship": ("nll_softplus_nb", "soft_gate", None, 43),
     "violet_visitor":  ("nll_softplus_nb", "threshold_gate", 0.20, 42),
+    # 2026-12-26: four seed replicates of violet_visitor join the FAO ensemble (the maintainer wants
+    # 12 members, not 8; the hydranet session chose violet_visitor's configuration because it is
+    # the one that has run end to end on views-hydranet 0.3.1). They are NOT SEED_REPLICATES below:
+    # those are the variance cell of views-models#565 and must all point at amber_kestrel.
+    "azure_drifter":   ("nll_softplus_nb", "threshold_gate", 0.20, 43),
+    "crimson_rover":   ("nll_softplus_nb", "threshold_gate", 0.20, 44),
+    "golden_voyager":  ("nll_softplus_nb", "threshold_gate", 0.20, 45),
+    "silent_cruiser":  ("nll_softplus_nb", "threshold_gate", 0.20, 46),
 }
 ROSTER_MODELS = list(ROSTER)
 
@@ -766,7 +774,7 @@ def test_every_hydranet_pf_ensemble_declares_the_occurrence_gate():
 
 
 class TestRustyBucketEnsemble:
-    """The 8-member concat ensemble — the epic's delivery unit."""
+    """The 12-member concat ensemble (8 until 2026-12-26) — the epic's delivery unit."""
 
     @pytest.fixture()
     def ens_meta(self):

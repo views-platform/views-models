@@ -1,0 +1,4 @@
+# The FAO ensemble members train on views-hydranet 0.3.1 (views-datafactory#841). EXACTLY 0.3.1,
+# as in violet_visitor, whose seed replicate this is.
+views-hydranet==0.3.1
+views-datafactory>=1.24.0,<2.0.0

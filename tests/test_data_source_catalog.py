@@ -120,4 +120,6 @@ def test_the_split_is_what_the_catalog_says():
     # 119 -> 121 on 2026-12-22: the two hurdle-experiment models of #828 (tidal_lantern,
     # copper_kettle), copies of calm_binomial.
     # 121 -> 122 on 2026-12-23: russet_lynx, #828's lognormal arm on 0.3.1, a copy of copper_kettle.
-    assert dict(counts) == {VIEWSER: 77, DATAFACTORY: 122, SYNTHETIC: 6}, dict(counts)
+    # 122 -> 126 on 2026-12-26: the four new FAO ensemble members (azure_drifter, crimson_rover,
+    # golden_voyager, silent_cruiser), copies of violet_visitor with seeds 43-46.
+    assert dict(counts) == {VIEWSER: 77, DATAFACTORY: 126, SYNTHETIC: 6}, dict(counts)

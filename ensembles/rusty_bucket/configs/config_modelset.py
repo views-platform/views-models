@@ -21,7 +21,8 @@ def get_modelset_config():
     machinery at the right shape while the real models were built (#146). They have done
     that job.
 
-    Every member emits D x K = 4 x 4 = 16 draws, so the pool is 8 x 16 = 128 and each
+    Every member emits D x K = 4 x 4 = 16 draws, so the pool is 12 x 16 = 192 (8 x 16 = 128
+    until 2026-12-26, when the four seed replicates of violet_visitor joined) and each
     constituent carries equal weight (ADR-015 §2/§3, §6). That uniformity is why this swap
     could not happen until violet_visitor's sample count was settled: it emitted 8, and
     the config-time contract correctly refused the mismatch rather than pooling unequally.
@@ -41,6 +42,12 @@ def get_modelset_config():
             "heavy_freighter",
             "bright_starship",
             "violet_visitor",
+            # Added 2026-12-26 for the December FAO delivery (the maintainer wants 12 members, not 8):
+            # violet_visitor's configuration with seeds 43, 44, 45 and 46.
+            "azure_drifter",
+            "crimson_rover",
+            "golden_voyager",
+            "silent_cruiser",
         ],
     }
     return modelset_config
