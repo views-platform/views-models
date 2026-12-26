@@ -67,6 +67,9 @@ def _trajectory_log_path() -> str:
     return str(path)
 
 
+# 2026-12-26, the maintainer's decision for the December FAO delivery: all 12 members forecast with
+# threshold_gate, at thresholds 0.02, 0.04, 0.08 and 0.16, three members each. This one: 0.08.
+# And 64 draws per member: 8 passes (n_posterior_samples) x 8 trajectories (n_head_samples).
 def get_hp_config():
     return {   'time_col': 'month_id',
         # ⛔ `priogrid_id`, not `priogrid_gid`. This is the name the data factory actually
@@ -156,7 +159,11 @@ def get_hp_config():
     'onset_bias_init': -7.0,
     'ss_schedule': 'linear',
     'ss_warmup_lessons': 10,
-    'ss_epsilon_max': 0.5,
+    # 0.5 -> 0.0 on 2026-12-26, the maintainer's decision: scheduled sampling OFF, like the other 11
+    # FAO members. With it on, training depended on the gate threshold (views-hydranet 0.3.1
+    # training_engine.py:826-834), and the views-hydranet ledger of 2026-08-21 found ss 0.5 lowered AP.
+    # 0 switches it off even with ss_schedule set (config_initializer.py:1321).
+    'ss_epsilon_max': 0.0,
     # A run-time budget, not a model choice. 300 is production (#463). It was dropped to
     # 40 for the #499 integration pass at global land (2026-09-19) and restored here for
     # the #505 calibration run — this is the PR that #499 said was owed.
@@ -173,7 +180,7 @@ def get_hp_config():
     'roof_ratio': 0.7,
     'min_events': 5,
     'sampling_strategy': 'threshold',
-    'n_posterior_samples': 4,
+    'n_posterior_samples': 8,
     'evaluation_mode': 'stochastic',
     'aggregate_method': 'arithmetic_mean',
     'skip_predictions_delivery': True,
@@ -189,14 +196,15 @@ def get_hp_config():
     # views-hydranet ADR-082 (from 0.1.19): refuse a forecast above this many times the
     # largest value of the target in the training months. Required; older versions ignore it.
     'max_forecast_to_training_ratio': 1000,
-    'forecast_composition': 'soft_gate',
+    'forecast_composition': 'threshold_gate',
+    'gate_threshold': 0.08,
     'freeze_multitask_balancer': True,
     'freeze_recurrent': 'cell',
     # #484 (views-hydranet 0.1.1): a CPU device is a hard stop, not a banner. A fresh install
     # once resolved a torch this machine's driver could not run and a roster model trained
     # for 6 h 46 m on CPU (views-hydranet#377). CPU training is never intended here.
     'require_cuda': True,
-    'n_head_samples': 4,
+    'n_head_samples': 8,
     'body_supervision': 'all',
     # C-259 / #295: scheduled sampling is ACTIVE here (ss_schedule='linear',
     # ss_epsilon_max=0.5), and ss_feedback defaults to 'mean' — which contradicts

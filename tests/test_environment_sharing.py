@@ -315,7 +315,9 @@ def test_environment_sharing_is_recorded_not_discovered():
         # blue_stranger, bold_comet, bright_starship, heavy_freighter, blazing_meteor), moved to
         # ==0.3.1 for the December 2026 delivery (views-datafactory#841). The maintainer allowed
         # the one-line env_path change in their run.sh the same day.
-        "views-hydranet-0.3.1": 11,
+        # 11 -> 15 on 2026-12-26: the four new FAO ensemble members (azure_drifter, crimson_rover,
+        # golden_voyager, silent_cruiser), copies of violet_visitor, so on its prefix by construction.
+        "views-hydranet-0.3.1": 15,
         "views-graphdb": 1,
         #: `views-seldon: 1` and `views-faoapi: 1` REMOVED 2026-11-29 (#284) with
         #: `apis/seldon_api/` and `apis/un_fao/`. Each prefix had exactly one tenant — the

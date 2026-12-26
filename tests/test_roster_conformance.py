@@ -62,7 +62,8 @@ pytestmark = [pytest.mark.green]
 #     landing on real event cells) -- the old `purple_alien` configuration, now replicated.
 #   * threshold_gate ranks slightly better and predicts measurably LESS on every model. A real
 #     trade, so both compositions are carried rather than one being picked.
-#   * `heavy_freighter` keeps scheduled sampling ON deliberately: it was the only configuration
+#   * [Superseded 2026-12-26: scheduled sampling is OFF for heavy_freighter too, the maintainer's
+#     decision for the December FAO delivery.] `heavy_freighter` kept scheduled sampling ON deliberately: it was the only configuration
 #     predicting fatalities at a realistic scale, and that is the configuration that produced it.
 #     With `bright_starship` (same family, same composition, ss OFF) it is the closest thing to
 #     a controlled contrast in the design -- but NOT a one-variable pair: the seeds differ too
@@ -70,15 +71,30 @@ pytestmark = [pytest.mark.green]
 #
 # What is NOT evidenced and is assumed: the 5/3 family split, the specific seeds, and that eight
 # distinct trainings beat fewer models carrying more compositions.
+# 2026-12-26: the five mixture members (purple_alien, pink_pirate, blue_stranger, bold_comet,
+# blazing_meteor) moved to the plain body nll_softplus_nb for the December FAO delivery (the
+# maintainer's decision; the mixture has never run on views-hydranet 0.3.1). Names, seeds, dropout
+# and gate settings are unchanged. The family tables above are the record of earlier designs.
+# The same day the maintainer set every member to threshold_gate, at 0.02, 0.04, 0.08 and 0.16, three
+# members each (soft_gate on five before; 0.14, 0.16 and 0.20 on the others). The hydranet session chose
+# which member gets which threshold, spreading them over seeds and over the two configuration families.
 ROSTER = {
-    "purple_alien":    ("nll_softplus_mixture_nb", "soft_gate", None, 44),
-    "pink_pirate":     ("nll_softplus_mixture_nb", "soft_gate", None, 42),
-    "blue_stranger":   ("nll_softplus_mixture_nb", "soft_gate", None, 43),
-    "bold_comet":      ("nll_softplus_mixture_nb", "threshold_gate", 0.14, 45),
-    "blazing_meteor":  ("nll_softplus_mixture_nb", "threshold_gate", 0.16, 46),
-    "heavy_freighter": ("nll_softplus_nb", "soft_gate", None, 47),
-    "bright_starship": ("nll_softplus_nb", "soft_gate", None, 43),
-    "violet_visitor":  ("nll_softplus_nb", "threshold_gate", 0.20, 42),
+    "purple_alien":    ("nll_softplus_nb", "threshold_gate", 0.04, 44),
+    "pink_pirate":     ("nll_softplus_nb", "threshold_gate", 0.08, 42),
+    "blue_stranger":   ("nll_softplus_nb", "threshold_gate", 0.16, 43),
+    "bold_comet":      ("nll_softplus_nb", "threshold_gate", 0.02, 45),
+    "blazing_meteor":  ("nll_softplus_nb", "threshold_gate", 0.04, 46),
+    "heavy_freighter": ("nll_softplus_nb", "threshold_gate", 0.08, 47),
+    "bright_starship": ("nll_softplus_nb", "threshold_gate", 0.02, 43),
+    "violet_visitor":  ("nll_softplus_nb", "threshold_gate", 0.02, 42),
+    # 2026-12-26: four seed replicates of violet_visitor join the FAO ensemble (the maintainer wants
+    # 12 members, not 8; the hydranet session chose violet_visitor's configuration because it is
+    # the one that has run end to end on views-hydranet 0.3.1). They are NOT SEED_REPLICATES below:
+    # those are the variance cell of views-models#565 and must all point at amber_kestrel.
+    "azure_drifter":   ("nll_softplus_nb", "threshold_gate", 0.04, 43),
+    "crimson_rover":   ("nll_softplus_nb", "threshold_gate", 0.08, 44),
+    "golden_voyager":  ("nll_softplus_nb", "threshold_gate", 0.16, 45),
+    "silent_cruiser":  ("nll_softplus_nb", "threshold_gate", 0.16, 46),
 }
 ROSTER_MODELS = list(ROSTER)
 
@@ -347,6 +363,17 @@ CONTROL_ENV_LINE_MOVED = {
 }
 _ENV_LINE = re.compile(r'^env_path=.*$', re.M)
 
+#: The same kind of move, for hyperparameter keys: keys on which a pair's CONTROL changed after the
+#: comparison finished. They are left out of the arm-versus-control comparison, and the ARM's own
+#: value is pinned instead, so the arm still cannot drift unnoticed.
+#:
+#: amber_kestrel / violet_visitor (2026-12-26): violet_visitor went from 4 x 4 to 8 x 8 draws for the
+#: December 2026 FAO delivery (the maintainer's decision). The finished amber_kestrel comparison
+#: used 4 x 4 for both and stands as recorded. Draw counts are forecast-time settings.
+CONTROL_KEYS_MOVED = {
+    "amber_kestrel": {"n_head_samples": 4, "n_posterior_samples": 4},
+}
+
 #: Keys an arm's `config_meta` may differ from its control's on. `name` is the model's
 #: identity; everything else — level, algorithm, targets, evaluation profile — is the
 #: experimental setting and must match. `evaluation_profile` is the one that matters:
@@ -363,8 +390,10 @@ FOUNDATION = {
     "loss_class_pos_weight": 2.0,
     "rollout_feedback": "sample",
     "bn_recalibrate": True,
-    "n_head_samples": 4,
-    "n_posterior_samples": 4,
+    # 4 -> 8 and 4 -> 8 on 2026-12-26: 64 draws per member for the December 2026 FAO delivery
+    # (the maintainer's decision), so 12 x 64 = 768 in rusty_bucket.
+    "n_head_samples": 8,
+    "n_posterior_samples": 8,
     # Flipped 2026-11-04: all 27 HydraNets moved to UpsampleConv2; see #711.
     # It stays in FOUNDATION rather than ROSTER because it is shared by every member —
     # the flip changed the value, not which layer owns it.
@@ -766,7 +795,7 @@ def test_every_hydranet_pf_ensemble_declares_the_occurrence_gate():
 
 
 class TestRustyBucketEnsemble:
-    """The 8-member concat ensemble — the epic's delivery unit."""
+    """The 12-member concat ensemble (8 until 2026-12-26) — the epic's delivery unit."""
 
     @pytest.fixture()
     def ens_meta(self):
@@ -995,7 +1024,15 @@ class TestExperimentArmConformance:
         control, _declared = EXPERIMENT_ARMS[arm]
         free = ARM_FREE_KEYS[arm]
         admissible = free | INSTRUMENTATION_KEYS
-        differing = _differing_keys(_load_hp(arm), _load_hp(control))
+        arm_hp = _load_hp(arm)
+        differing = _differing_keys(arm_hp, _load_hp(control))
+        moved = CONTROL_KEYS_MOVED.get(arm, {})
+        for key, own in sorted(moved.items()):
+            assert arm_hp.get(key) == own, (
+                f"{arm} has {key}={arm_hp.get(key)!r}; it is pinned to {own!r} because its control "
+                f"changed that key after the comparison finished (see CONTROL_KEYS_MOVED)."
+            )
+        differing = differing - set(moved)
         assert differing <= admissible, (
             f"{arm} differs from its control {control} on "
             f"{sorted(differing - admissible)}, which is outside the keys declared free for "
