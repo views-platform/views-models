@@ -93,7 +93,8 @@ ROSTER = {
     # those are the variance cell of views-models#565 and must all point at amber_kestrel.
     "azure_drifter":   ("nll_softplus_nb", "threshold_gate", 0.04, 43),
     "crimson_rover":   ("nll_softplus_nb", "threshold_gate", 0.08, 44),
-    "golden_voyager":  ("nll_softplus_nb", "threshold_gate", 0.16, 45),
+    # golden_voyager (0.16, seed 45) left the ensemble on 2026-12-27 (the maintainer's decision; see
+    # ensembles/rusty_bucket/configs/config_modelset.py). Its model folder stays.
     "silent_cruiser":  ("nll_softplus_nb", "threshold_gate", 0.16, 46),
 }
 ROSTER_MODELS = list(ROSTER)
@@ -391,7 +392,7 @@ FOUNDATION = {
     "rollout_feedback": "sample",
     "bn_recalibrate": True,
     # 4 -> 8 and 4 -> 8 on 2026-12-26: 64 draws per member for the December 2026 FAO delivery
-    # (the maintainer's decision), so 12 x 64 = 768 in rusty_bucket.
+    # (the maintainer's decision), so 11 x 64 = 704 in rusty_bucket since golden_voyager left on 2026-12-27.
     "n_head_samples": 8,
     "n_posterior_samples": 8,
     # Flipped 2026-11-04: all 27 HydraNets moved to UpsampleConv2; see #711.
