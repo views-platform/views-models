@@ -473,7 +473,8 @@ def test_the_two_published_ensembles_declare_what_this_tool_reads() -> None:
     """
     assert what_the_ensemble_declares("chrome_box") == ("pgm_cm", 1024)
     # 128 -> 768 on 2026-12-26: rusty_bucket went from 8 members of 16 draws to 12 members of 64.
-    assert what_the_ensemble_declares("rusty_bucket") == (None, 768)
+    # 768 -> 704 on 2026-12-27: golden_voyager left (the maintainer's decision), 11 members of 64.
+    assert what_the_ensemble_declares("rusty_bucket") == (None, 704)
 
 
 class _RecordingStore:

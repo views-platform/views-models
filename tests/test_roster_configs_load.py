@@ -92,6 +92,11 @@ LOGNORMAL_EXPERIMENT = tuple(
 #: 2026-12-23: arm L `russet_lynx` (`nll_softplus_lognormal`) joins, a copy of copper_kettle on 0.3.1.
 HURDLE_EXPERIMENT = ("tidal_lantern", "copper_kettle", "russet_lynx")
 
+#: Models that left the roster but whose folders stay, so their configs are still loaded here.
+#: 2026-12-27: golden_voyager left rusty_bucket (the maintainer's decision; see
+#: ensembles/rusty_bucket/configs/config_modelset.py).
+LEFT_THE_ROSTER = ("golden_voyager",)
+
 TRACKED_MODELS = (
     list(ROSTER_MODELS)
     + list(EXPERIMENT_ARMS)
@@ -100,6 +105,7 @@ TRACKED_MODELS = (
     + list(NB_CONTROL_SEEDS)
     + list(LOGNORMAL_EXPERIMENT)
     + list(HURDLE_EXPERIMENT)
+    + list(LEFT_THE_ROSTER)
 )
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -230,7 +236,7 @@ def test_every_category_of_tracked_config_is_in_scope(func):
     """
     declared = (
         set(ROSTER_MODELS) | set(EXPERIMENT_ARMS) | set(SEED_REPLICATES) | set(RANKING_PAIR)
-        | set(NB_CONTROL_SEEDS) | set(LOGNORMAL_EXPERIMENT) | set(HURDLE_EXPERIMENT)
+        | set(NB_CONTROL_SEEDS) | set(LOGNORMAL_EXPERIMENT) | set(HURDLE_EXPERIMENT) | set(LEFT_THE_ROSTER)
     )
     scope = _parametrized_scope(func)
     assert scope == declared, (

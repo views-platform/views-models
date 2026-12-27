@@ -24,8 +24,9 @@ def get_modelset_config():
     Since 2026-12-26 every member has the plain body nll_softplus_nb: the five mixture members
     were moved to it for the December FAO delivery (the maintainer's decision).
 
-    Every member emits D x K = 8 x 8 = 64 draws, so the pool is 12 x 64 = 768 (8 x 16 = 128
-    until 2026-12-26, when four members joined and each went from 16 to 64 draws) and each
+    Every member emits D x K = 8 x 8 = 64 draws, so the pool is 11 x 64 = 704 (8 x 16 = 128
+    until 2026-12-26, when four members joined and each went from 16 to 64 draws; 12 x 64 = 768
+    until 2026-12-27, when golden_voyager was removed) and each
     constituent carries equal weight (ADR-015 §2/§3, §6). That uniformity is why this swap
     could not happen until violet_visitor's sample count was settled: it emitted 8, and
     the config-time contract correctly refused the mismatch rather than pooling unequally.
@@ -47,9 +48,13 @@ def get_modelset_config():
             "violet_visitor",
             # Added 2026-12-26 for the December FAO delivery (the maintainer wants 12 members, not 8):
             # violet_visitor's configuration with seeds 43, 44, 45 and 46.
+            # golden_voyager (seed 45) was removed on 2026-12-27, the maintainer's decision: in the
+            # December run it put a draw above 0 in 33% of its draws in cells with deaths in every
+            # month 540-563 (the other eleven: 64-84%), and drew 178,865 deaths in one Donetska cell.
+            # Its settings differ from silent_cruiser's only in the seed, so it is that trained model,
+            # not its configuration. Record: reports/2026-12-26_fao_december/DELIVERY_RECORD.md.
             "azure_drifter",
             "crimson_rover",
-            "golden_voyager",
             "silent_cruiser",
         ],
     }
