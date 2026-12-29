@@ -46,7 +46,10 @@ def generate():
     dispatches on `source` and routes this to the datafactory fetch path (ADR-050 consumer contract).
     """
     return {
-        "name": model_name,
+        # views-models#848: copper_kettle's queryset name, so this descriptor is byte-for-byte copper_kettle's
+        # and the #840 data file (written by copper_kettle) passes the cache check. The folder name is the
+        # only thing that differed (queryset_digest checked on the pod, 2026-12-29).
+        "name": "copper_kettle",
         "source": "views-datafactory",  # "views-datafactory" or "viewser"
         "zarr_url": ZARR_URL,
         "region": REGION,               # any datafactory_query region name
