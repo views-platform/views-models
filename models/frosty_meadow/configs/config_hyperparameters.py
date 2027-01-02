@@ -70,7 +70,6 @@ def get_hp_config():
         # #465: 0.5 fired on 3-6x too few cells (views-hydranet M75). Measured calibrated τ for
         # this model was 0.26; set BELOW it on purpose — the platform undershoots fatalities
         # even at τ=0, so lean toward firing more. A prior, not a measurement: to be swept.
-        'freeze_recurrent': 'cell',
         # #484 (views-hydranet 0.1.1): a CPU device is a hard stop, not a banner. A fresh install
         # once resolved a torch this machine's driver could not run and a roster model trained
         # for 6 h 46 m on CPU (views-hydranet#377). CPU training is never intended here.
